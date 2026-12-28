@@ -1,0 +1,312 @@
+"""One state machine for the chat bridge, command line, and local dashboard."""
+from __future__ import annotations
+
+import secrets
+import subprocess
+from datetime import datetime, timezone
+
+from . import storage as disk
+from .spec import ROOT, Error, ancestors, config, content, identifier, validate, workflows
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def event(run, message, task=None, kind="info"):
+    run["events"].append(dict(at=now(), task=task["id"] if task else None,
+                              kind=kind, message=message))
+
+
+def find(run, task_id):
+    for task in run["tasks"]:
+        if task["id"] == task_id:
+            return task
+    raise Error(f"任务不存在 {task_id}")
+
+
+def refresh(run):
+    completed = {t["id"] for t in run["tasks"] if t["status"] == "done"}
+    for task in run["tasks"]:
+        if task["status"] == "waiting" and completed.issuperset(task["needs"]):
+            if task.get("approval") and not task.get("approved"):
+                task["status"] = "approval"
+                event(run, f"请确认后再执行「{task['title']}」", task, "approval")
+            else:
+                task["status"] = "ready"
+    states = {t["status"] for t in run["tasks"]}
+    if states == {"done"}:
+        run["paused"] = False
+    if run.get("cancelled"):
+        run["status"] = "cancelled"
+        return
+    run["status"] = "paused" if run["paused"] else next(
+        s for s in ("running", "approval", "failed", "blocked", "ready", "waiting", "done")
+        if s in states)
+
+
+def rework(run, target, reason):
+    """Invalidate only descendants. A concurrent reviewer may still hold a lease."""
+    if target["status"] != "done":
+        raise Error("只能退回已完成的任务")
+    for other in run["tasks"]:
+        if target["id"] not in ancestors(run["tasks"], other["id"]):
+            continue
+        other.pop("approved", None)
+        other["failures"] = 0
+        if other["status"] == "running":
+            other["stale"] = True
+        else:
+            other.update(status="waiting", agent=None, summary="", changes=[])
+    failure(run, target, reason, "rework")
+    if target.get("approval"):
+        target.pop("approved", None)
+        if target["status"] == "ready":
+            target["status"] = "waiting"
+
+
+def failure(run, task, message, kind="failed"):
+    task["failures"] += 1
+    task["summary"] = message
+    task["status"] = "failed" if task["failures"] >= run["max_attempts"] else "ready"
+    event(run, message, task, kind)
+
+
+def public(run):
+    return dict(run, tasks=[{k: v for k, v in task.items() if k != "lease"}
+                            for task in run["tasks"]])
+
+
+def report(run):
+    lines = [f"# {run['game']} · {run['workflow']}", "", run["brief"], "",
+             f"运行 `{run['id']}`　状态 `{run['status']}`　更新 {run['updated_at']}", ""]
+    for t in run["tasks"]:
+        lines += [f"## {t['title']} · {t['status']}", "",
+                  f"角色 {t['role']}　执行者 {t['agent'] or '待分配'}　尝试 {t['attempts']} 次", "",
+                  t["summary"] or "尚无结论", ""]
+        lines += [f"- `games/{run['game']}/{name}`" for name in t["changes"]]
+        lines += [""]
+    lines += ["## 运行记录", ""]
+    lines += [f"- {e['at']} · {e['task'] or '流程'} · {e['message']}" for e in run["events"]]
+    return "\n".join(lines) + "\n"
+
+
+class Engine:
+    def __init__(self, root=ROOT):
+        self.root = root.resolve()
+        self.cfg = config(self.root)
+        self.flows = workflows(self.root)
+
+    def _path(self, run_id):
+        return disk.under(self.root, "tasks", identifier(run_id), "state.json")
+
+    def get(self, run_id):
+        run = disk.read_json(self._path(run_id))
+        if run.get("id") != run_id or run.get("version") != 1:
+            raise Error("记录的 ID 或版本不匹配")
+        return run
+
+    def runs(self):
+        runs = [self.get(p.parent.name) for p in (self.root / "tasks").glob("*/state.json")]
+        return sorted(runs, key=lambda r: r["created_at"], reverse=True)
+
+    def _save(self, run):
+        refresh(run)
+        run["updated_at"] = now()
+        run["playable"] = (run["status"] == "done" and run["workflow"] == "demo"
+                           and (disk.game_dir(self.root, run) / "index.html").is_file())
+        disk.save_json(self._path(run["id"]), run)
+        disk.atomic_text(disk.under(self.root, "reports", run["id"] + ".md"), report(run))
+        return public(run)
+
+    def create(self, flow, game, brief, workspace=None):
+        if identifier(flow) not in self.flows:
+            raise Error("找不到该工作流")
+        identifier(game, "项目名", 40)
+        mode = workspace or self.cfg["workspace"]
+        if mode not in ("copy", "git"):
+            raise Error("工作区模式须为 copy 或 git")
+        run = dict(version=1, id=f"{game}-{secrets.token_hex(4)}", workflow=flow,
+                   game=game, brief=content(brief, "需求"), created_at=now(), paused=False,
+                   workspace=mode, max_attempts=self.cfg["max_attempts"], events=[],
+                   tasks=[dict(stage, status="waiting", attempts=0, failures=0, agent=None,
+                               summary="", changes=[]) for stage in self.flows[flow]["stages"]])
+        with disk.locked(self.root):
+            if any(r["game"] == game and r["status"] not in ("done", "cancelled") for r in self.runs()):
+                raise Error("该项目已有未完成流程，请先恢复或处理原流程")
+            dest = disk.game_dir(self.root, run)
+            if dest.exists() and flow in ("new-game", "demo") and any(dest.iterdir()):
+                raise Error("新建游戏需要空目录，请换一个项目名")
+            if mode == "git":
+                result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
+                                        cwd=self.root, capture_output=True)
+                if result.returncode:
+                    raise Error("Git 模式需要有初始提交的仓库，可改用 copy 模式")
+            dest.mkdir(parents=True, exist_ok=True)
+            event(run, f"创建「{self.flows[flow]['name']}」", kind="create")
+            return self._save(run)
+
+    def _packet(self, run, task):
+        if task["status"] != "running":
+            raise Error("该任务没有活动的工作区")
+        roles = self.root / ".agent/roles"
+        role = identifier(task["role"])
+        parents = ancestors(run["tasks"], task["id"])
+        packet = dict(version=1, run=run["id"], game=run["game"], workflow=run["workflow"],
+                    brief=run["brief"], task=dict(task),
+                    workspace=str(disk.workspace(self.root, run, task)),
+                    rules=(self.root / ".agent/constitution.md").read_text(encoding="utf8"),
+                    role=(roles / f"{role}.md").read_text(encoding="utf8"),
+                    upstream=[{k: t[k] for k in ("id", "title", "summary", "deliverables")}
+                              for t in run["tasks"] if t["id"] in parents],
+                    notes=[e for e in run["events"] if e["task"] == task["id"]
+                           and e["kind"] in ("approve", "reject", "unblock", "rework", "failed", "retry", "note")],
+                    result_schema=disk.read_json(ROOT / ".agent/schemas/result.schema.json"))
+
+        validate(packet, "packet")
+        return packet
+
+    def packet(self, run_id, task_id):
+        run = self.get(run_id)
+        return self._packet(run, find(run, task_id))
+
+    def _check_evidence(self, run, task):
+        """Bind a decision to the same upstream documents shown in the console."""
+        game = disk.game_dir(self.root, run)
+        for parent_id in ancestors(run["tasks"], task["id"]):
+            for name in find(run, parent_id)["deliverables"]:
+                if not name.endswith(".md"):
+                    continue
+                live = disk.under(game, name)
+                snapshot = disk.artifact(self.root, run, name)
+                if (not live.is_file() or not snapshot.is_file()
+                        or live.read_text(encoding="utf8") != snapshot.read_text(encoding="utf8")):
+                    raise Error(f"审批资料与当前版本不一致，请退回 {parent_id} 重新核对 {name}")
+
+    def claim(self, run_id, actor=None, task_id=None):
+        with disk.locked(self.root):
+            run = self.get(run_id)
+            if run["paused"] or run.get("cancelled"):
+                return None
+            active = [t for r in self.runs() for t in r["tasks"] if t["status"] == "running"]
+            if len(active) >= self.cfg["max_parallel"]:
+                return None
+            task = (find(run, task_id) if task_id else
+                    next((t for t in run["tasks"] if t["status"] == "ready"), None))
+            if not task:
+                return None
+            if task["status"] != "ready":
+                raise Error(f"{task['id']} 目前不可领取，状态为 {task['status']}")
+            if task.get("approved"):
+                self._check_evidence(run, task)
+            actor = content(actor, "Agent", 80) if actor is not None else f"{task['role']}-{run_id[-6:]}-{task['id']}"
+            if any(t["agent"] == actor for t in active):
+                raise Error("该 Agent 仍有执行中的任务")
+            if task["role"] in ("reviewer", "tester"):
+                if any(e["kind"] == "claim" and e.get("actor") == actor and e["task"] != task["id"]
+                       for e in run["events"]):
+                    raise Error("请分配独立的测试或审查 Agent")
+            task.update(agent=actor, status="running", attempts=task["attempts"] + 1,
+                        lease="job-" + secrets.token_hex(12))
+            disk.prepare(self.root, run, task)
+            packet = self._packet(run, task)
+            event(run, f"{actor} 领取「{task['title']}」", task, "claim")
+            run["events"][-1]["actor"] = actor
+            self._save(run)
+            return packet
+
+    def finish(self, run_id, task_id, lease, result):
+        validate(result, "result")
+        with disk.locked(self.root):
+            run = self.get(run_id)
+            task = find(run, task_id)
+            if task["status"] != "running" or task.get("lease") != lease:
+                raise Error("任务已经结束或凭据已失效，未合入改动")
+            status, msg = result["status"], result["summary"].strip()
+            job = task.copy()
+            if task.pop("stale", False):
+                task.update(status="waiting", agent=None, summary="", changes=[])
+                event(run, "上游已返工，本次结果作废", task, "stale")
+            elif status == "rework":
+                target = result["target"]
+                if target not in ancestors(run["tasks"], task_id):
+                    raise Error("退回目标必须为当前任务的上游")
+                rework(run, find(run, target), f"{task_id} 退回：{msg}")
+                task.pop("stale", None)
+                task.update(status="waiting", agent=None, summary="", changes=[])
+            elif status == "done":
+                try:
+                    if task.get("approved"):
+                        self._check_evidence(run, task)
+                    task["changes"] = disk.integrate(self.root, run, task)
+                except (OSError, ValueError) as exc:
+                    failure(run, task, f"合入检查未通过：{exc}")
+                else:
+                    task.update(status="done", summary=msg)
+                    event(run, msg, task, "done")
+            elif status == "failed":
+                failure(run, task, msg)
+            else:
+                task.update(status="approval" if status == "decision" else "blocked", summary=msg)
+                if status == "decision":
+                    task["approval"] = True
+                task.pop("approved", None)
+                event(run, msg, task, status)
+            task.pop("lease")
+            if task["status"] in ("ready", "failed", "blocked", "approval"):
+                event(run, f"未合入的工作区保留在 .agent/workspaces/{run_id}/{lease}", task, "saved")
+                return self._save(run)
+            self._save(run)
+            try:
+                disk.cleanup(self.root, run, job)
+            except (OSError, Error, subprocess.SubprocessError) as exc:
+                event(run, f"工作区需手动清理：{exc}", task, "warning")
+                self._save(run)
+            return public(run)
+
+    def action(self, run_id, action, task_id=None, note=""):
+        with disk.locked(self.root):
+            run = self.get(run_id)
+            if run["status"] in ("done", "cancelled"):
+                raise Error("本轮已完成，请创建新流程")
+            if action == "cancel":
+                if any(t["status"] == "running" for t in run["tasks"]):
+                    raise Error("请先暂停派发并等待执行结束，或接管已中断的任务")
+                run.update(cancelled=True, paused=False)
+                event(run, "终止本轮并保留成果 · " + content(note, "原因"), kind=action)
+                return self._save(run)
+            if action in ("pause", "resume"):
+                paused = action == "pause"
+                if run["paused"] == paused:
+                    raise Error("流程已在目标状态")
+                run["paused"] = paused
+                event(run, "暂停派发新任务" if paused else "恢复派发", kind=action)
+                return self._save(run)
+            task = find(run, task_id)
+            if action == "note":
+                event(run, content(note, "消息"), task, "note")
+                return self._save(run)
+            expected = {"approve": "approval", "reject": "approval", "retry": "failed",
+                        "unblock": "blocked", "recover": "running", "redo": "done"}
+            if action not in expected or task["status"] != expected[action]:
+                raise Error("动作不适用于当前任务状态")
+            if note or action in ("reject", "unblock", "recover", "redo"):
+                note = content(note, "处理意见")
+            if action == "approve":
+                self._check_evidence(run, task)
+                task.update(approved=True, status="ready")
+            elif action == "reject":
+                task.update(status="blocked", summary=note, approval=True)
+            elif action == "redo":
+                rework(run, task, note)
+            elif action == "recover":
+                note += f"。已撤销旧凭据，原工作区保留在 .agent/workspaces/{run_id}/{task.pop('lease')}"
+                task.pop("stale", None)
+                task.update(status="waiting", agent=None)
+            else:
+                task["status"] = "waiting"
+                task["failures"] = 0
+            labels = {"approve": "用户批准", "reject": "用户驳回", "retry": "重试",
+                      "unblock": "解除阻塞", "recover": "接管任务", "redo": "要求返工"}
+            event(run, labels[action] + (f" · {note}" if note else ""), task, action)
+            return self._save(run)

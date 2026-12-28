@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.agent/workspaces/
+.agent/runtime.lock
+*.tmp
+.env
+.DS_Store
+node_modules/

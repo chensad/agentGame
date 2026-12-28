@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星湾拾光</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 12px;
+  color: #fffbeb; font: 15px/1.5 system-ui,sans-serif;
+  background: radial-gradient(ellipse at 50% 30%,#262256,#101127 60%,#0a0b1b) }
+main { width: min(95vw, 444px, calc((100svh - 132px) * .857)); min-width: min(95vw,260px) }
+header, footer, .hud { display:flex; align-items:center; justify-content:space-between }
+header { margin: 0 4px 12px }
+h1 { font-size: 23px; letter-spacing: .08em; margin: 0 }
+h1 b { color: #ffdb77 }
+header > span { color: #bab4e2; font-size: 13px }
+#best { color: #ffdb77; font: bold 19px monospace }
+section { position: relative; border: 3px solid #7772b2; border-radius: 18px;
+  overflow: hidden; box-shadow: 0 5px #38305d,0 16px 46px #05041577;
+  background: #171534; touch-action: none; user-select: none }
+canvas { width: 100%; display: block; image-rendering: pixelated }
+.hud { position: absolute; inset: 0 0 auto; padding: 14px 16px;
+  background: linear-gradient(#111032dd,transparent); font: bold 19px monospace }
+#score { color:#ffdb77 }
+#health { color:#ff7896; letter-spacing:2px; font: bold 18px system-ui }
+#prompt { position: absolute; inset: auto 0 24%; text-align: center }
+#note { font-weight: bold; text-shadow: 0 2px 4px #13102a; margin: 0 0 14px }
+button { cursor: pointer; color: #1f1940; background:#ffdc72; font: bold 16px system-ui;
+  border: 2px solid #fff0a2; border-radius: 10px; padding: 9px 26px;
+  box-shadow: 0 4px #bc684c,0 8px 16px #16143755 }
+button:active { transform:translateY(2px) }
+footer { margin: 19px 4px 0; font-size: 13px; color:#c2bee0 }
+kbd { background:#302d52; border:1px solid #534e79; padding:1px 5px; border-radius:5px }
+</style>
+<main>
+  <header><h1><b>✦</b> <span id="title">星湾拾光</span></h1><span><span id="label">最佳</span> <strong id="best">00</strong></span></header>
+  <section>
+    <canvas width="360" height="420" aria-label="横向移动飞船，接住星星并躲开陨石"></canvas>
+    <div class="hud"><span id="score">★ 00</span><span id="time">45s</span><span id="health">♥♥♥</span></div>
+    <div id="prompt">
+      <p id="note" aria-live="polite">接住星星，躲开陨石</p>
+      <button type="button">开始飞行</button>
+    </div>
+  </section>
+  <footer><span><kbd>←</kbd> <kbd>→</kbd> <span id="move">移动或拖动飞船</span></span><span id="space"><kbd>空格</kbd> 开始</span></footer>
+</main>
+<script src="game.js"></script>
+<script src="scene.js"></script>
+</html>

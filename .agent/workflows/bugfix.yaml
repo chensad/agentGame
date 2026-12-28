@@ -1,0 +1,46 @@
+version: 1
+name: 游戏缺陷修复
+stages:
+  - id: reproduce
+    title: 复现玩家报告的问题
+    role: designer
+    needs: []
+    writes: [docs/reproduction.md]
+    deliverables: [docs/reproduction.md]
+    criteria:
+      - 记录运行环境、游戏初始状态、输入序列、复现频率及必要的种子或存档条件
+      - 根据玩法规则明确预期、实际结果、影响程度及应保留的相邻行为
+  - id: fix
+    title: 修复根因并加入回归用例
+    role: developer
+    needs: [reproduce]
+    writes: [src/, tests/, assets/, scripts/, index.html, game.js, scene.js, docs/fix.md]
+    deliverables: [docs/fix.md]
+    criteria:
+      - 以最小用例证明原有问题，说明根因、修复位置和影响范围
+      - 修复并记录同一用例的前后结果，保留可重复执行的回归检查
+  - id: qa
+    title: 复测缺陷与相邻行为
+    role: tester
+    needs: [fix]
+    writes: [reports/qa.md]
+    deliverables: [reports/qa.md]
+    criteria:
+      - 独立重放原始复现步骤和边界变体，执行回归检查并记录实测证据
+      - 确认受影响的玩家流程可继续正常操作
+  - id: review
+    title: 核对根因与修复范围
+    role: reviewer
+    needs: [fix]
+    writes: [reports/review.md]
+    deliverables: [reports/review.md]
+    criteria:
+      - 核对根因、修改范围和回归用例的有效性，检查隐藏副作用并给出依据
+  - id: delivery
+    title: 交接修复结果
+    role: manager
+    needs: [qa, review]
+    writes: [reports/handoff.md]
+    deliverables: [reports/handoff.md]
+    criteria:
+      - 确认独立验收通过，交接复现步骤、修复依据、剩余风险及回退方式

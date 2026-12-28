@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["status","summary"],
+  "properties":{
+    "status":{"enum":["done","failed","blocked","decision","rework"]},
+    "summary":{"type":"string","pattern":"\\S","maxLength":8000},
+    "target":{"type":"string","minLength":1}
+  },
+  "if":{"properties":{"status":{"const":"rework"}}},
+  "then":{"required":["target"]},
+  "else":{"not":{"required":["target"]}}
+}

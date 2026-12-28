@@ -1,0 +1,6 @@
+version: 1
+# 每个项目共用的并发上限，独立于角色数量
+max_parallel: 3
+max_attempts: 3
+timeout_seconds: 900
+workspace: copy  # copy 或 git

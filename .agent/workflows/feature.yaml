@@ -1,0 +1,65 @@
+version: 1
+name: 玩法功能迭代
+stages:
+  - id: design
+    title: 明确玩法改动和回归范围
+    role: designer
+    needs: []
+    writes: [docs/feature.md]
+    deliverables: [docs/feature.md]
+    criteria:
+      - 对照现有游戏说明触发方式、玩家选择、反馈、结束条件及范围外行为
+      - 为正常、边界与旧玩法兼容情况编写可验证场景
+  - id: contract
+    title: 确认代码与表现层接口
+    role: architect
+    needs: [design]
+    writes: [docs/feature-contract.md, docs/decisions/]
+    deliverables: [docs/feature-contract.md]
+    criteria:
+      - 约定变更事件、数据、资源标识、接入位置和异常回退
+      - 指出受影响的模块、存档兼容要求及可独立验证的方法
+  - id: implement
+    title: 接入新玩法并补充测试
+    role: developer
+    needs: [contract]
+    writes: [src/, tests/, scripts/, README.md, index.html, game.js, scene.js, docs/feature-run.md]
+    deliverables: [docs/feature-run.md]
+    criteria:
+      - 实现约定的交互、规则和资源调用，保留未涉及的原有行为
+      - 补充可执行的正常及边界用例，记录启动方式、命令和结果
+  - id: presentation
+    title: 核对反馈与资源适配
+    role: artist
+    needs: [contract]
+    writes: [assets/, docs/feature-assets.md]
+    deliverables: [docs/feature-assets.md]
+    criteria:
+      - 按契约交付表现资源并记录映射、来源、许可与尺寸
+      - 如无需新增资源，记录复用范围、玩家反馈方式与验证依据
+  - id: qa
+    title: 验证新增功能与旧玩法
+    role: tester
+    needs: [implement, presentation]
+    writes: [reports/qa.md]
+    deliverables: [reports/qa.md]
+    criteria:
+      - 在集成版本执行设计场景与相关回归测试，核对资源及反馈
+      - 对照预期记录输入、实测结果、复现方式与覆盖限制
+  - id: review
+    title: 审查实现与兼容性
+    role: reviewer
+    needs: [implement, presentation]
+    writes: [reports/review.md]
+    deliverables: [reports/review.md]
+    criteria:
+      - 核对契约、存档和旧玩法兼容、资源引用与测试覆盖
+      - 记录结论与依据，标出残余风险、问题位置及修复建议
+  - id: delivery
+    title: 交接功能变更
+    role: manager
+    needs: [qa, review]
+    writes: [reports/handoff.md]
+    deliverables: [reports/handoff.md]
+    criteria:
+      - 确认测试和独立审查均通过，汇总体验入口、兼容性、已知限制和回退步骤

@@ -1,0 +1,58 @@
+version: 1
+name: 本地发行候选包
+stages:
+  - id: candidate
+    title: 锁定候选版本与目标平台
+    role: manager
+    needs: []
+    writes: [docs/release.md]
+    deliverables: [docs/release.md]
+    criteria:
+      - 记录候选版本、目标设备、工具版本、构建步骤、包内容与应排除项
+      - 说明已知限制、存档兼容、风险、回退方式及本次本地打包的范围
+  - id: qa
+    title: 执行候选版本回归
+    role: tester
+    needs: [candidate]
+    writes: [reports/qa.md]
+    deliverables: [reports/qa.md]
+    criteria:
+      - 执行候选版本测试与核心游戏流程，记录环境、命令、结果及设备覆盖
+      - 标出阻塞缺陷和未覆盖的关键场景，需改源码时另行安排修复
+  - id: review
+    title: 审查发布内容与使用权
+    role: reviewer
+    needs: [candidate]
+    writes: [reports/review.md]
+    deliverables: [reports/review.md]
+    criteria:
+      - 核对依赖、素材许可与署名、退出调试模式、秘密信息排除和版本标识
+      - 核验构建说明和回退路径，记录是否适合打包及依据
+  - id: package
+    title: 确认候选范围后本地打包
+    role: manager
+    approval: true
+    needs: [qa, review]
+    writes: [dist/, reports/package.md]
+    deliverables: [reports/package.md]
+    criteria:
+      - 复核已批准版本与双报告，仅在 dist 下生成本地可运行包，不上传或发布
+      - 记录相对路径、构建命令、包大小、文件校验值和版本
+  - id: smoke
+    title: 从成品包验证启动与游玩
+    role: tester
+    needs: [package]
+    writes: [reports/smoke.md]
+    deliverables: [reports/smoke.md]
+    criteria:
+      - 校对成品包校验值，在独立目录验证启动、资源加载、操作与退出
+      - 记录实际使用的包、环境、命令与结果，标明未验证设备
+  - id: delivery
+    title: 交接本地候选包
+    role: manager
+    needs: [smoke]
+    writes: [reports/handoff.md]
+    deliverables: [reports/handoff.md]
+    criteria:
+      - 核对打包与成品验证一致，交接包路径、安装方式、版本说明、风险和回退方式
+      - 明确本次仅完成本地交付，对外发布需另行授权

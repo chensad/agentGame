@@ -1,0 +1,70 @@
+version: 1
+name: 新游戏立项与首个可玩版本
+stages:
+  - id: design
+    title: 定义核心玩法与技术方向
+    role: designer
+    needs: []
+    writes: [docs/design.md]
+    deliverables: [docs/design.md]
+    criteria:
+      - 明确目标玩家、平台、输入、核心循环、结束与重试方式
+      - 列出首版范围、建议引擎、资源策略、替代方案和需用户确认的取舍
+      - 给出一局可操作的验收场景和可观测结果
+  - id: architecture
+    title: 确认首版方向后制定开发契约
+    role: architect
+    approval: true
+    needs: [design]
+    writes: [docs/architecture.md, docs/decisions/]
+    deliverables: [docs/architecture.md]
+    criteria:
+      - 按已批准方案说明运行环境、模块边界、输入、状态和更新时间单位
+      - 约定资源文件、标识、尺寸、锚点和加载失败行为，供两支任务独立实现
+      - 指明可测的玩法与性能目标及验证方法
+  - id: gameplay
+    title: 实现可玩的核心循环
+    role: developer
+    needs: [architecture]
+    writes: [src/, tests/, scripts/, README.md]
+    deliverables: [README.md]
+    criteria:
+      - 在 src 中实现能启动、操作、结束和重玩的首版，按契约加载资源
+      - 提供可执行的规则与边界测试，记录命令和实际结果
+      - 写明所需版本、依赖、相对路径启动步骤及操作方式
+  - id: art
+    title: 制作场景与交互资源
+    role: artist
+    needs: [architecture]
+    writes: [assets/]
+    deliverables: [assets/manifest.json]
+    criteria:
+      - 提供玩法所需资源，清单记录标识、路径或生成方式、尺寸与使用权依据
+      - 检查目标画面下的辨识度与关键状态提示，核对资源契约
+  - id: qa
+    title: 验证首局可玩性
+    role: tester
+    needs: [gameplay, art]
+    writes: [reports/qa.md]
+    deliverables: [reports/qa.md]
+    criteria:
+      - 按启动说明运行游戏和测试，验证开局、操作、反馈、结束与重玩
+      - 逐项核对设计场景、资源加载和性能目标，记录实测环境、结果与限制
+  - id: review
+    title: 审查架构与资源接入
+    role: reviewer
+    needs: [gameplay, art]
+    writes: [reports/review.md]
+    deliverables: [reports/review.md]
+    criteria:
+      - 独立核对设计覆盖、时序、状态切换、异常处理与自动化测试
+      - 核查资源标识、许可、路径可移植性和可重建性，记录结论与依据
+  - id: delivery
+    title: 交接首个可玩版本
+    role: manager
+    needs: [qa, review]
+    writes: [reports/handoff.md]
+    deliverables: [reports/handoff.md]
+    criteria:
+      - 核对两份报告对应当前版本且无阻塞缺陷
+      - 汇总运行入口、操作指南、验收证据、已知限制和建议的下一轮迭代

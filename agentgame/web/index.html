@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d0f18">
+  <title>AgentGame · 游戏开发工作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/landscape.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <a class="brand" href="#workbench" aria-label="AgentGame 工作台">
+        <svg width="34" height="34" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+          <path d="M14 0h4v4h-4zM15 4h2v3h-2zM6 7h20v2h2v2h2v12h-2v2h-4v3h-4v-3h-8v3H8v-3H4v-2H2V11h2V9h2z"/>
+          <path d="M8 12h16v2h2v5h-2v2H8v-2H6v-5h2z" fill="#141829"/>
+          <path d="M11 14h3v5h-3zM18 14h3v5h-3z" fill="#b7fff1"/>
+        </svg>
+        AgentGame
+      </a>
+      <nav aria-label="主导航">
+        <a href="#workbench" data-icon="grid">工作台</a>
+        <a href="#library" data-icon="layers">流程库</a>
+        <a href="#history" data-icon="history">运行记录</a>
+      </nav>
+      <div class="tools">
+        <span id="connection" role="status">连接中</span>
+        <button type="button" class="primary" data-action="new" data-icon="plus" disabled>新建任务</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="view"><p class="empty">正在载入本地工作流…</p></main>
+  <div id="toast" role="status" hidden></div>
+
+  <dialog id="new-run" aria-labelledby="create-title">
+    <form id="create-form">
+      <div class="dialog-title">
+        <h2 id="create-title">新建任务</h2>
+        <button type="button" class="icon" data-action="close" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <label>游戏项目名
+        <input name="game" required pattern="[a-z][a-z0-9\-]*" maxlength="40" placeholder="例如 star-runner" autofocus
+               title="以小写字母开头，使用小写字母、数字和连字符">
+        <small>使用小写字母、数字和连字符，以字母开头。继续开发时沿用项目名。</small>
+      </label>
+      <label>工作流<select name="workflow" required></select></label>
+      <p id="stages-hint"></p>
+      <label>需求描述<textarea name="brief" required rows="4" maxlength="4000" placeholder="描述游戏玩法、目标平台和验收要求…"></textarea></label>
+      <p class="muted">创建后，可在工作台复制聊天指令，交给主 Agent 开始调度。</p>
+      <p class="error" role="alert"></p>
+      <footer><button type="button" data-action="close">取消</button><button class="primary" data-icon="plus">创建任务</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="decision" aria-labelledby="decision-title">
+    <form id="decision-form">
+      <div class="dialog-title">
+        <h2 id="decision-title"></h2>
+        <button type="button" class="icon" data-action="close" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <p id="decision-target"></p>
+      <label>处理意见<textarea name="note" maxlength="2000" rows="4" autofocus></textarea></label>
+      <p class="error" role="alert"></p>
+      <footer><button type="button" data-action="close">取消</button><button class="primary">确认</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="manual-copy" aria-label="复制指令">
+    <form method="dialog">
+      <label>请手动复制以下指令<textarea rows="4" readonly></textarea></label>
+      <footer><button class="primary">关闭</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>

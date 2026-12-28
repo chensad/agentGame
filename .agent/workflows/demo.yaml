@@ -1,0 +1,51 @@
+version: 1
+name: 星湾拾光 · 离线演示
+stages:
+  - id: brief
+    title: 设计拾星规则
+    role: designer
+    needs: []
+    writes: [docs/brief.md]
+    deliverables: [docs/brief.md]
+    criteria:
+      - 明确计分、碰撞、结束条件与双端操作
+  - id: logic
+    title: 实现飞行与碰撞
+    role: developer
+    needs: [brief]
+    writes: [game.js]
+    deliverables: [game.js]
+    criteria:
+      - 实现限时拾星、碰撞扣血、边界和重开
+  - id: scene
+    title: 绘制星湾与飞船
+    role: artist
+    needs: [brief]
+    writes: [index.html, scene.js]
+    deliverables: [index.html, scene.js]
+    criteria:
+      - 支持离线打开、键盘控制和触屏拖动
+  - id: qa
+    title: 验证游戏规则
+    role: tester
+    needs: [logic, scene]
+    writes: [reports/qa.md]
+    deliverables: [reports/qa.md]
+    criteria:
+      - 校验资源完整性，有 Node.js 时执行游戏逻辑测试，记录实际覆盖范围
+  - id: review
+    title: 审查离线依赖
+    role: reviewer
+    needs: [logic, scene]
+    writes: [reports/review.md]
+    deliverables: [reports/review.md]
+    criteria:
+      - 核对本地脚本加载顺序、页面操作入口与外部引用
+  - id: delivery
+    title: 交付可玩版本
+    role: manager
+    needs: [qa, review]
+    writes: [README.md]
+    deliverables: [README.md]
+    criteria:
+      - 检查双报告并说明启动、操作与验收边界

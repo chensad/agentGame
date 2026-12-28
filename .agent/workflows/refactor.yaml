@@ -1,0 +1,48 @@
+version: 1
+name: 游戏系统重构
+stages:
+  - id: baseline
+    title: 记录玩法与性能基线
+    role: architect
+    needs: []
+    writes: [docs/refactor.md, docs/decisions/, tests/baseline/]
+    deliverables: [docs/refactor.md]
+    criteria:
+      - 明确重构范围、改进目标、保留的玩家行为、公开接口与数据兼容约束
+      - 保存可复现的输入、种子和预期结果，记录同环境下的相关性能或维护性指标
+      - 列出实施顺序、对照方法和回退路径
+  - id: refactor
+    title: 按既有行为重构实现
+    role: developer
+    needs: [baseline]
+    writes: [src/, tests/refactor/, scripts/, index.html, game.js, scene.js, docs/refactor-result.md]
+    deliverables: [docs/refactor-result.md]
+    criteria:
+      - 在既定接口边界内完成重构，保持原始基线与验收阈值不变
+      - 执行前后对照，记录代码路径、测量命令、测试结果与差异解释
+  - id: qa
+    title: 重放输入并对照基线
+    role: tester
+    needs: [refactor]
+    writes: [reports/qa.md]
+    deliverables: [reports/qa.md]
+    criteria:
+      - 在可比较的环境重放基线并验证状态、反馈、数据兼容性和相关指标
+      - 逐项记录差异，明确无法比较的指标与原因
+  - id: review
+    title: 检查职责与接口边界
+    role: reviewer
+    needs: [refactor]
+    writes: [reports/review.md]
+    deliverables: [reports/review.md]
+    criteria:
+      - 独立核对依赖方向、公开接口、资源生命周期、异常路径与基线完整性
+      - 依据原目标判断改进是否达成，记录仍有风险的路径
+  - id: delivery
+    title: 交接重构与回退方案
+    role: manager
+    needs: [qa, review]
+    writes: [reports/handoff.md]
+    deliverables: [reports/handoff.md]
+    criteria:
+      - 复核双报告与重构目标，交接变更范围、前后证据和可执行回退步骤
