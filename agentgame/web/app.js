@@ -31,6 +31,7 @@ const paths = {
   clock: 'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0 M12 7v5l3 2',
   flow: 'M3 3h6v6H3z M15 15h6v6h-6z M6 9v6q0 3 3 3h6 M9 6h6q3 0 3 3v6',
   game: 'M8 6h8q4 0 5 5l1 6q-1 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-6q1-5 5-5z M6 11h4 M8 9v4 M16 10h.3 M18 12h.3',
+  branch: 'M6 3v13 M6 15a4 4 0 0 1 4-4h5a3 3 0 0 0 3-3 M9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   chat: 'M3 4h18v13H9l-6 4z M7 9h10 M7 13h6'
 };
 function icon(type) {
@@ -46,6 +47,7 @@ const currentTask = () => tasks.find(task => task.id === selected);
 let state, run, flow, tasks, selected, context, pane = 'detail', filter = 'all';
 let busy = false, pollTimer, toastTimer, revision = 0;
 const closedRun = () => ['done','cancelled'].includes(run?.status);
+const integrating = () => run?.git?.status === 'checking';
 const demo = () => flow?.id === 'demo' || run?.workflow === 'demo';
 
 function pill(key = 'preview') {
@@ -79,13 +81,13 @@ function hero() {
     if (closedRun()) buttons += button('再跑一次', 'demo', 'history');
   } else if (!run) {
     buttons = button('使用此流程', 'use', 'plus', 'primary');
-  } else if (!closedRun() && !run.paused) {
+  } else if (!closedRun() && !integrating() && !run.paused) {
     buttons = button('复制接管指令', 'chat', 'chat', 'primary');
   }
   if (!run) buttons += `<a class="button" href="#library">${icon('layers')}浏览流程库</a>`;
-  else if (!closedRun()) {
+  else if (!closedRun() && !integrating()) {
     buttons += run.paused ? button('恢复调度', 'resume', 'play', 'primary') : button('暂停调度', 'pause', 'pause');
-  } else if (!demo()) buttons += button('继续迭代', 'iterate', 'plus', 'primary');
+  } else if (closedRun() && !demo()) buttons += button('继续迭代', 'iterate', 'plus', 'primary');
   const title = demo() ? '星湾拾光' : (run?.game || flow.name);
   const subtitle = run ? run.brief : demo()
     ? '用本地脚本完成一款拾星小游戏，从玩法设计到可试玩版本。'
@@ -98,9 +100,59 @@ function hero() {
       <h1>${escapeHTML(title)}</h1>
       ${run && subtitle.length > 40 ? `<details class="brief"><summary>查看完整需求</summary><p>${escapeHTML(subtitle)}</p></details>` : ''}
       <p class="excerpt">${escapeHTML(subtitle)}</p>
-      <div class="buttons">${buttons}</div>
+      ${buttons ? `<div class="buttons">${buttons}</div>` : ''}
       ${run ? `<div class="progress"><progress value="${count}" max="${tasks.length}" aria-label="阶段完成数"></progress>${count} / ${tasks.length} 阶段</div>` : ''}
     </div>
+  </section>`;
+}
+
+function gitRef(label, value, shorten = true) {
+  if (!value) return '';
+  const full = escapeHTML(value);
+  return `<button type="button" class="git-ref" data-action="copy-ref" data-value="${full}"
+    title="复制${label} · ${full}" aria-label="复制完整${label} ${full}">
+    <span>${label}</span><code>${shorten ? escapeHTML(value.slice(0, 8)) : full}</code>${icon('copy')}
+  </button>`;
+}
+
+function gitPanel() {
+  const git = run?.git;
+  if (!git) return '';
+  const phases = {
+    building: ['执行中', 'running'], checking: ['集成检查中', 'running'],
+    blocked: ['合入受阻', 'blocked'], integrated: ['已合入 develop', 'done']
+  };
+  const [label, tint] = run.status === 'cancelled' ? ['已终止', 'cancelled']
+    : run.paused ? ['已暂停', 'paused']
+    : Object.hasOwn(phases, git.status) ? phases[git.status] : ['等待集成', 'waiting'];
+  const canRetry = git.status === 'blocked' && run.status === 'blocked' && !run.paused
+    && tasks.every(t => t.status === 'done');
+  const reviewers = tasks.map((task, index) => {
+    if (!['tester', 'reviewer'].includes(task.role)) return '';
+    const [name, symbol] = roleInfo(task.role);
+    const title = tasks.some(t => t !== task && t.role === task.role) ? task.title : name;
+    return `<button type="button" class="git-stage" data-action="select" data-index="${index}"
+      title="${escapeHTML(task.title)}">${icon(symbol)}<span>${escapeHTML(title)}</span>${pill(task.status)}${icon('right')}</button>`;
+  }).join('');
+  const checks = (git.checks || []).map(check => `<li>
+    ${check.ok ? '<span class="status done">通过</span>' : '<span class="status failed">未通过</span>'}
+    <div>${escapeHTML(check.name)}<p>${escapeHTML(check.summary)}</p></div>
+  </li>`).join('');
+  return `<section class="panel git-panel" aria-labelledby="git-heading">
+    <div class="git-head">
+      <h2 id="git-heading">${icon('branch')}Git 集成 <span class="status ${tint}" role="status">${label}</span></h2>
+      <p>${icon('shield')}合入 main 需用户单独确认，阶段审批仅对当前任务生效。</p>
+    </div>
+    <div class="git-refs">
+      ${gitRef('集成分支', git.branch, false)}${gitRef('基线', git.base)}
+      ${gitRef('候选提交', git.head)}${gitRef('develop 提交', git.develop_commit)}
+    </div>
+    <div class="git-stages">${reviewers}</div>
+    ${checks ? `<div class="git-results"><h3>自动检查</h3><ul>${checks}</ul></div>` : ''}
+    ${git.reason || canRetry ? `<div class="git-reason">
+      <p>${escapeHTML(git.reason)}</p>
+      ${canRetry ? button('重试合入 develop', 'integrate', 'history', 'primary') : ''}
+    </div>` : ''}
   </section>`;
 }
 
@@ -130,9 +182,9 @@ function taskList() {
 function handoff(task) {
   if (!run) return '';
   let controls = '';
-  if (!run.paused && !closedRun()) {
+  if (!run.paused && !closedRun() && !integrating()) {
     if (task.status === 'approval') controls = button('批准', 'approve', 'check', 'primary') + button('驳回', 'reject', 'close');
-    if (task.status === 'done' && !closedRun()) controls = button('要求返工', 'redo', 'history');
+    if (task.status === 'done') controls = button('要求返工', 'redo', 'history');
     if (task.status === 'blocked') controls = button('解除阻塞', 'unblock', 'check', 'primary');
     if (task.status === 'failed') controls = button('重试', 'retry', 'history', 'primary');
   }
@@ -165,6 +217,9 @@ function details() {
     </div>
     ${task.status === 'approval' ? badges('审批参考文件', upstream, true) : ''}
     ${handoff(task)}
+    ${task.branch ? `<div class="git-refs">
+      ${gitRef('任务分支', task.branch, false)}${gitRef('基线', task.base_commit)}${gitRef('提交', task.commit)}
+    </div>` : ''}
     <div class="block"><h4>验收标准</h4><ul>${task.criteria.map(c => `<li>${escapeHTML(c)}</li>`).join('')}</ul></div>
     ${badges('交付文件', task.deliverables, task.status === 'done')}
     ${badges('允许写入', task.writes.filter(path => !task.deliverables.includes(path)))}
@@ -238,7 +293,7 @@ function draw() {
   }
   if (!tasks.some(task => task.status === filter)) filter = 'all';
   const oldScroll = $('.events')?.scrollTop;
-  view.innerHTML = hero() + `<div class="columns">${taskList()}${inspect()}</div>`;
+  view.innerHTML = hero() + gitPanel() + `<div class="columns">${taskList()}${inspect()}</div>`;
   $('.hero').prepend(landscape);
   if (oldScroll && $('.events')) $('.events').scrollTop = oldScroll;
 }
@@ -335,6 +390,7 @@ function choose(action) {
   decision.querySelector('.error').textContent = '';
   $('#decision-title').textContent = actions[action];
   $('#decision-target').textContent = run.game + ' / ' + taskTitle(selected)
+    + (run.git && action === 'approve' ? '。仅批准此阶段，合入 main 需用户单独确认。' : '')
     + (action === 'redo' ? '。返工会使下游阶段的当前结果失效。' : '');
   Object.assign(decision.dataset, {run: run.id, task: selected, op: action});
   decision.showModal();
@@ -345,10 +401,10 @@ decisionForm.addEventListener('submit', event => {
   send({run, task, action: op, note: decisionForm.elements.note.value.trim()}, decision);
 });
 
-async function copy(text) {
+async function copy(text, message = '指令已复制') {
   try {
     await navigator.clipboard.writeText(text);
-    toast('指令已复制');
+    toast(message);
   } catch {
     $('#manual-copy textarea').value = text;
     $('#manual-copy').showModal();
@@ -364,13 +420,14 @@ document.addEventListener('click', event => {
   if (action === 'iterate') newTask('feature', run.game);
   if (action === 'use') newTask(flow.id);
   if (action === 'demo') send({action});
-  if (['pause','resume','run'].includes(action)) send({action, run: run.id});
+  if (['pause','resume','run','integrate'].includes(action)) send({action, run: run.id});
   if (Object.hasOwn(actions, action)) choose(action);
   if (action === 'chat') copy(`请按项目 AGENTS.md 接管运行 ${run.id}，启动多个子 Agent 并行处理就绪阶段，完成验收与返工，遇到重大决策请暂停并等我审批。`);
+  if (action === 'copy-ref') copy(target.dataset.value, '已复制完整标识');
   if (action === 'copy') copy($('.command code').textContent);
   if (action === 'select') {
     selected = tasks[Number(target.dataset.index)].id;
-    if (target.classList.contains('dependency')) filter = 'all';
+    if (target.matches('.dependency, .git-stage')) filter = 'all';
     pane = 'detail';
     draw();
     if (matchMedia('(max-width: 820px)').matches) $('#inspector').scrollIntoView();
