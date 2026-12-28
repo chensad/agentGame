@@ -5,12 +5,12 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import git_tasks
 from .spec import Error, covers, identifier, safe_path
 
 _MUTEX = threading.RLock()
@@ -86,13 +86,6 @@ def manifest(base):
     return result
 
 
-def worktree(root, *args):
-    result = subprocess.run(["git", "worktree", *args], cwd=root, text=True,
-                            capture_output=True, timeout=120)
-    if result.returncode:
-        raise Error(f"Git worktree 操作失败。请确认已有提交并可写入 Git 元数据。{result.stderr.strip()}")
-
-
 def scratch(root, run, task):
     return under(root, ".agent", "workspaces", identifier(run["id"]), identifier(task["lease"]))
 
@@ -104,18 +97,18 @@ def workspace(root, run, task):
 def prepare(root, run, task):
     folder = scratch(root, run, task)
     folder.mkdir(parents=True, exist_ok=False)
-    source = game_dir(root, run)
-    dest = workspace(root, run, task)
     if run["workspace"] == "git":
-        worktree(root, "add", "--detach", "--quiet", str(folder / "checkout"), "HEAD")
+        git_tasks.prepare(root, run, task, folder / "checkout")
         dest = workspace(root, run, task)
-        if dest.exists():
-            # Replace only this scratch worktree's snapshot with the latest game.
-            shutil.rmtree(dest)
-    files = manifest(source)
-    shutil.copytree(source, dest)
-    if manifest(dest) != files:
-        raise Error("创建工作区期间文件有变动，请重试")
+        dest.mkdir(parents=True, exist_ok=True)
+        files = manifest(dest)
+    else:
+        source = game_dir(root, run)
+        dest = workspace(root, run, task)
+        files = manifest(source)
+        shutil.copytree(source, dest)
+        if manifest(dest) != files:
+            raise Error("创建工作区期间文件有变动，请重试")
     save_json(folder / "baseline.json", files)
     return dest
 
@@ -123,7 +116,7 @@ def prepare(root, run, task):
 def cleanup(root, run, task):
     folder = scratch(root, run, task)
     if run["workspace"] == "git":
-        worktree(root, "remove", "--force", str(folder / "checkout"))
+        git_tasks.git(root, "worktree", "remove", str(folder / "checkout"))
     shutil.rmtree(folder)
 
 
@@ -132,7 +125,12 @@ def integrate(root, run, task):
     folder = scratch(root, run, task)
     base = read_json(folder / "baseline.json")
     dest, work = game_dir(root, run), workspace(root, run, task)
-    current, proposed = manifest(dest), manifest(work)
+    proposed = manifest(work)
+    if run["workspace"] == "git":
+        concurrent = git_tasks.concurrent_changes(root, run, task)
+    else:
+        current = manifest(dest)
+        concurrent = {p for p in current.keys() | base.keys() if current.get(p) != base.get(p)}
     removed = base.keys() - proposed.keys()
     if removed:
         raise Error(f"禁止自动删除文件，请提交重大决策 {sorted(removed)}")
@@ -140,12 +138,12 @@ def integrate(root, run, task):
     for name in changes:
         if not any(covers(scope, name) for scope in task["writes"]):
             raise Error(f"文件超出写入范围 {name}")
-        if current.get(name) != base.get(name):
+        if name in concurrent:
             raise Error(f"合入冲突，保留主目录原件 {name}")
     for name in task["deliverables"]:
         if name not in proposed or not (work / name).stat().st_size:
             raise Error(f"交付物缺失或为空 {name}")
-        if current.get(name) != base.get(name):
+        if name in concurrent:
             raise Error(f"交付物在执行期间已被更改 {name}")
     # A later iteration may replace the same design or test report in games/.
     for name in task["deliverables"]:
@@ -155,6 +153,9 @@ def integrate(root, run, task):
         for name in ("index.html", "game.js", "scene.js"):
             if name in changes:
                 atomic_text(artifact(root, run, name), (work / name).read_text(encoding="utf8"))
+    if run["workspace"] == "git":
+        git_tasks.integrate(root, run, task, folder / "checkout", changes)
+        return changes
     applied = []
     try:
         for name in changes:
