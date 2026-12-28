@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "game", "role", "entries", "forgotten"],
+  "properties": {
+    "version": {"const": 1},
+    "game": {"$ref": "#/$defs/name"},
+    "role": {"$ref": "#/$defs/name"},
+    "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
+    "forgotten": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}:[a-z][a-z0-9-]{0,47}$"},
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "at", "run", "game", "task", "role", "summary", "lessons"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "at": {"type": "string", "format": "date-time"},
+        "run": {"$ref": "#/$defs/name"},
+        "game": {"$ref": "#/$defs/name"},
+        "task": {"$ref": "#/$defs/name"},
+        "role": {"$ref": "#/$defs/name"},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 600},
+        "lessons": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{7,64}$"}
+      }
+    }
+  }
+}

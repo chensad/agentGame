@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id", "at", "sender", "actor", "to", "kind", "text", "reply_to"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^m-[1-9][0-9]*$"},
+    "at": {"type": "string", "format": "date-time"},
+    "sender": {"$ref": "#/$defs/endpoint"},
+    "actor": {"type": "string", "minLength": 1, "maxLength": 120},
+    "to": {"$ref": "#/$defs/endpoint"},
+    "kind": {"enum": ["info", "question", "reply", "suggestion", "escalation", "decision"]},
+    "text": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "reply_to": {"type": ["string", "null"], "pattern": "^m-[1-9][0-9]*$"}
+  },
+  "$defs": {
+    "endpoint": {"type": "string", "pattern": "^(@manager|[a-z][a-z0-9-]{0,47})$"}
+  },
+  "if": {"properties": {"kind": {"const": "reply"}}},
+  "then": {"properties": {"reply_to": {"type": "string"}}},
+  "else": {"properties": {"reply_to": {"type": "null"}}}
+}
