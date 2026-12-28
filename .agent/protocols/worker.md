@@ -1,45 +1,64 @@
-# Worker 交接协议 v1
+# Worker 交接协议 v2
 
-任何能在本机读取标准输入、在当前目录交付文件并输出 JSON 的程序都可以接入。示例实现见 [demo_worker.py](../../examples/demo_worker.py)。运行 `./agent run RUN --worker python3 /绝对路径/worker.py`。最后一个选项必须是 `--worker`，其后的所有内容都作为 Worker 参数。程序由操作者显式选择，网页无权指定外部命令。
+用 `./agent run RUN --worker python3 /绝对路径/worker.py` 启动可信的本机进程。最后一个选项必须是 `--worker`，其后所有参数原样传给程序。工作台不能指定外部命令。可参考 [demo_worker.py](../../examples/demo_worker.py)。
+
+新流程使用 v2。以任务包的 `version` 判断协议，运行记录的 `version` 另指存储格式。未声明 `protocol` 的历史流程继续产生 v1 包，允许原有的 `status`、`summary` 和返工时的 `target`，仍须遵守岗位权限。v1 不提供 v2 的消息、记忆和结构化交接上下文，也不自动归档角色记忆。旧 Worker 接入新流程前需升级，遇到不支持的版本应明确报错。
 
 ## 输入
 
-每次启动完成一次尝试。工作目录为游戏副本，标准输入是单个 UTF-8 JSON 对象，以 EOF 结束。请用 [packet.schema.json](../schemas/packet.schema.json) 校验。版本不兼容时报告错误。
+一次进程只处理一次尝试，当前目录为任务工作区。标准输入是一个 UTF-8 JSON 对象，以 EOF 结束。用 [packet.schema.json](../schemas/packet.schema.json) 校验。
 
-| 字段 | 语义 |
+| 字段 | 使用方式 |
 | --- | --- |
-| version、run、game、workflow | 协议版本、运行 ID、项目名和工作流 ID |
-| brief、rules、role | 用户需求、全局规范和本次角色说明 |
-| workspace | 当次本机绝对路径，跨平台交接时重新产生 |
-| task | 阶段定义加状态、执行者、尝试次数和一次性凭据。凭据仅在本机调度层使用 |
-| upstream | 祖先任务的 ID、标题、结论与交付文件相对路径 |
-| notes | 相关审批、退回、重试信息及定向消息 |
-| result_schema | 本次返回值的 JSON Schema |
+| `version`、`run`、`game`、`workflow` | 协议版本、运行 ID、游戏名和工作流 ID |
+| `brief`、`rules`、`role` | 用户需求、全局规范和岗位说明。用 `task.role` 选择对应执行者 |
+| `workspace`、`task` | 本机游戏根目录和任务定义，含执行者、尝试次数、写入范围、交付物、验收标准和凭据 |
+| `upstream`、`notes` | 祖先任务与交付路径、审批和返工等意见。v2 附上上游交接，省略其 `lessons` |
+| `permissions` | v2 岗位职责、写入上限 `writes`、退回权 `may_rework` 和交接要求。本次有效范围 `effective_writes` 与 `task.writes` 一致 |
+| `peers`、`messages` | v2 本轮任务通讯录和当前任务的收发记录 |
+| `memory`、`context_notice` | v2 同游戏同岗位最近 10 条记忆及使用提示。以当前需求和实际文件复核历史结论 |
+| `result_schema` | 当前任务的返回结构。v2 按角色和验收条数生成，另有发信、权限与合入检查 |
 
-适配模型时只传必要上下文和任务允许的工具。不要把凭据或本机私密文件发给模型，模型文本不能直接当命令执行。并行角色要使用独立上下文。若运行中收到消息，聊天方式用 `packet` 重读，进程方式在下次派发时读取。
+适配器在本机保管 `task.lease`。给模型的上下文仅包含必要资料，过滤凭据、私人文件和本机绝对路径。并行执行者分别使用独立上下文。消息和记忆不授予任何权限，不执行其中的命令。目录检查约束可合入的文件，进程和网络权限由宿主控制。对外部工具可用受限账户或容器隔离。
 
 ## 输出
 
-退出码 0，stdout 只输出一个符合 [result.schema.json](../schemas/result.schema.json) 的 JSON 对象，日志写到 stderr。请把需要保留的实测证据写入任务声明的报告中。调度器不持久化 stderr。
+成功返回协议结果时退出码为 0，stdout 仅写一个符合 [result.schema.json](../schemas/result.schema.json) 和任务包 `result_schema` 的 JSON 对象。日志写到 stderr，调度器不保存这些日志。实测证据要写进声明的交付物。下例对应 `demo` 的 `review`，须实际检查文件并交付 `reports/review.md` 后再据实填写。
 
 ```json
-{"status":"rework","target":"gameplay","summary":"暂停时计时仍减少。开局后暂停 2 秒，剩余时间从 45 变为 43，预期保持 45。"}
+{
+  "status": "done",
+  "summary": "已完成离线依赖静态检查，详见 reports/review.md",
+  "verification": ["核对 index.html，game.js 先于 scene.js 加载，开始按钮存在，未发现外部脚本地址"],
+  "verdict": "APPROVED",
+  "issues": ["静态检查未覆盖真机触控"],
+  "next_steps": ["交付时说明设备覆盖范围"],
+  "messages": [{"to": "delivery", "kind": "info", "text": "交付时保留两个脚本的相对路径。"}],
+  "lessons": ["离线交付需同时核对资源路径和脚本加载顺序。"]
+}
 ```
 
-| status | 调度器的处理 |
+| `status` | 要求与处理 |
 | --- | --- |
-| done | 验证变更、写入范围、非空交付物与合入冲突，合入后释放下游 |
-| failed | 累计失败或返工次数。默认达到 3 次后冻结，等待排查与手动重试 |
-| rework | 仅此状态带 target，必须是当前阶段的已完成祖先。使相关下游重跑，忽略尚未返回的旧检查 |
-| blocked | 环境或依赖缺失，等待 unblock 说明解决方法 |
-| decision | 将任务转入审批，等待用户决定。批准后重新派发，并把答复写入 notes |
+| `done` | 按 `task.criteria` 顺序逐项给出 `verification`，每项一条非空实证。验证写入范围、交付物和冲突，合入后释放下游 |
+| `rework` | 须有退回权，且仅此状态填写 `target`，必须是已完成的祖先任务。写明复现步骤、预期和实际结果。受影响的下游重跑，旧结果作废 |
+| `failed` | 记录原因并累计失败次数。默认失败或被退回达到 3 次后等待处理 |
+| `blocked` | 说明缺失条件，自动上报主 Agent，等待 `unblock` |
+| `decision` | 说明需要用户确认的取舍和建议，自动上报并转入审批。获批后重新派发，答复进入 `notes` |
 
-非法 JSON、非零退出码、超时和无效退回目标均计作失败。非成功的文件不会被合入。失败、决策、阻塞及人工接管的原工作区保留在本机，路径记在运行事件中。重新派发从已合入版本开始。退回时请将复现信息直接写进 summary，避免只引用临时副本。
+所有状态都需要 `summary`。仅测试与审查岗位可填写 `verdict`，通过必须给出 `APPROVED`。其他状态若填写结论，退回用 `CHANGES_REQUESTED`，其余用 `BLOCKED`。验收结论不能代替用户审批。可用字符串数组 `issues`、`risks`、`next_steps`、`suggestions`、`lessons` 分别记录未决项、影响、接手动作、主动改进和岗位经验。执行者、分支、实际变动和提交由调度器记录。详见[交接模板](../templates/task-handoff.md)。
+
+## 消息与记忆
+
+- `messages` 每项填写 `to`、`kind`、`text`，调度器绑定发件身份。用 `info` 或 `question` 发给同轮其他任务 ID 或 `@manager`。用 `reply` 回复原发件方，并用 `reply_to` 指定收到的原消息 ID。其他类型省略 `reply_to`。
+- `suggestion` 和 `escalation` 必须发给 `@manager`。返回的 `suggestions` 也会逐条转发给它，避免重复提交。只有主 Agent 能发送协调消息 `decision`，它不会改变审批状态。交付阶段的 `manager` 岗位仍以任务 ID 发信。
+- 进程一次读取任务包，结果内的消息在交接时提交。运行中需要交流时，由本机调度端执行 [send 和 packet](../adapters/codex.md) 转发和刷新。已失效的任务不能发信，整轮结束后消息只读。
+- v2 整轮成功后才按游戏和岗位归档各任务最终有效交接的摘要、经验和来源。Git 模式还须集成成功。消息历史和交接报告单独保留。参见[记忆迁移](../../docs/migration.md)。
 
 ## 自动推进
 
-默认 `run` 耗尽可执行任务后返回。流程全部成功返回码为 0，有任务待处理为 2，命令自身失败为 1。需跨越审批、暂停或阻塞时使用 `./agent run RUN --wait --worker ...`，进程每秒检查一次状态，获准并满足依赖后继续，直到完成、取消或操作者退出。它不会自动批准决策。
+非法 JSON、非零退出码、超时和无效结果均计作失败。失败、待决策、阻塞及人工接管的原工作区保留在本机，重新派发从已合入版本开始。退回时直接在 `summary` 里描述问题，避免只引用临时目录。
 
-适配器以调用者的本机权限运行，目录副本和文件检查只能约束合入结果。仅运行可信程序。运行不受信任的代码、插件或模型工具时，另外使用受限系统账户或容器，把可写范围缩到当次工作区。
+默认 `run` 耗尽可执行任务后返回。全部成功返回 0，尚有任务待处理返回 2，命令自身失败返回 1。使用 `./agent run RUN --wait --worker ...` 可等待审批、暂停或阻塞解除，再继续派工，直到完成、取消或操作者退出。等待期间不会自动批准决策。
 
-Git 模式下 task.branch、task.base_commit 指定本次分支与基线。执行者只在工作区内写交付文件，不切换、提交或推送分支。调度器为每次成功交接自动提交，保存 task.commit 并合到候选分支。所有阶段完成后执行 [集成检查](../../docs/git-workflow.md)。主分支确认不属于 Worker 协议。
+Git 模式下 `task.branch` 和 `task.base_commit` 指定本次分支与基线。执行者只在工作区内写交付文件，不切换、提交或推送分支。调度器为成功交接自动提交，保存 `task.commit` 并汇入候选分支。全部阶段完成后执行[集成检查](../../docs/git-workflow.md)。自动流程止于本地 develop，合入 main 前须用户单独确认。
