@@ -19,7 +19,7 @@ class Suite(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         shutil.copytree(ROOT / ".agent", self.root / ".agent",
-                        ignore=shutil.ignore_patterns("workspaces", "*.lock"))
+                        ignore=shutil.ignore_patterns("workspaces", "memory", "*.lock"))
         shutil.copytree(ROOT / "examples", self.root / "examples")
         self.engine = Engine(self.root)
 

@@ -21,7 +21,7 @@ class Interfaces(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         shutil.copytree(ROOT / ".agent", self.root / ".agent",
-                        ignore=shutil.ignore_patterns("workspaces", "*.lock"))
+                        ignore=shutil.ignore_patterns("workspaces", "memory", "*.lock"))
         self.engine = Engine(self.root)
 
     def request(self, path="/api/action", obj=None, origin="http://localhost:8765", expected=200):
@@ -63,6 +63,20 @@ class Interfaces(unittest.TestCase):
         with self.assertRaisesRegex(Error, "审批资料"):
             self.engine.claim(rid)
         self.request("/.agent/config.yaml", expected=404)
+
+    def test_team_console_and_manager_messages(self):
+        rid = self.engine.create("feature", "alpha", "触摸输入")["id"]
+        self.assertEqual(self.request("/api/state")["team"], self.engine.team)
+        self.request("/api/memory?game=alpha&role=unknown", expected=400)
+        self.request("/api/memory?game=../alpha&role=designer", expected=400)
+        self.assertEqual(self.request("/api/memory?game=alpha&role=designer"), {"entries": []})
+        msg = dict(action="message", run=rid, to="design", kind="decision", text="覆盖横屏")
+        self.request(obj=dict(msg, sender="qa"), expected=400)
+        self.request(obj=dict(msg, lease="fake"), expected=400)
+        self.request(obj=msg)
+        p = self.engine.claim(rid)
+        self.assertEqual(p["messages"][0]["sender"], "@manager")
+        self.assertEqual(p["messages"][0]["text"], "覆盖横屏")
 
     def test_messages_blocked_and_cancel(self):
         rid = self.engine.create("feature", "alpha", "触摸输入")["id"]
@@ -110,6 +124,8 @@ print(json.dumps(result))
             result = run_workers(self.engine, rid, [sys.executable, str(worker)], keep_waiting=True)
         waiting.assert_called_once()
         self.assertEqual(result["status"], "done")
+        entries = self.request("/api/memory?game=alpha&role=developer")["entries"]
+        self.assertEqual([e["id"] for e in entries], [f"{rid}:gameplay"])
         attempts = {task["id"]: task["attempts"] for task in result["tasks"]}
         self.assertEqual(attempts["gameplay"], 2)
         self.assertEqual(attempts["art"], 1)

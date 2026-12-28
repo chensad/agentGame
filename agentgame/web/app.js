@@ -206,7 +206,7 @@ function handoff(task) {
     ${report ? `<section class="block handoff">
       <h3>${icon('list')}最近交接 ${report.verdict ? `<span class="count">${escapeHTML(report.verdict)}</span>` : ''}</h3>
       ${report.summary !== task.summary ? `<p class="summary">${escapeHTML(report.summary)}</p>` : ''}
-      ${fieldList('变更文件', task.changes)}
+      ${fieldList('变更文件', report.changes)}
       ${fieldList('验证与证据', report.verification)}
       ${fieldList('遗留问题', report.issues)}
       ${fieldList('影响与风险', report.risks)}
@@ -270,13 +270,14 @@ function messages() {
       const original = byId.get(item.reply_to);
       return `<li>
         <div class="message-route"><span class="count">${escapeHTML(labels[item.kind] ?? item.kind)}</span>
+          ${item.stale ? '<span class="count">已失效</span>' : ''}
           ${escapeHTML(who(item.sender))} → ${escapeHTML(who(item.to))}
         </div>
         ${original ? `<blockquote>${escapeHTML(original.text)}</blockquote>` : ''}
         <p>${escapeHTML(item.text)}</p>
         <div class="message-meta">
-          <time>${escapeHTML(stamp(item.at))} · ${escapeHTML(item.actor)}</time>
-          ${!closedRun() && item.to === '@manager' ? `<button type="button" data-action="reply" data-id="${escapeHTML(item.id)}">回复</button>` : ''}
+          <time>${escapeHTML(stamp(item.at))} · ${escapeHTML(item.actor)}${item.attempt ? ' · 第 ' + Number(item.attempt) + ' 次' : ''}</time>
+          ${!closedRun() && !item.stale && item.to === '@manager' ? `<button type="button" data-action="reply" data-id="${escapeHTML(item.id)}">回复</button>` : ''}
         </div>
       </li>`;
     }).join('')}</ol>` : '<p class="empty">本轮还没有消息</p>'}

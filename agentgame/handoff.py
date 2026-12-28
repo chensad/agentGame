@@ -61,7 +61,7 @@ def make(run, job, task, result, at):
                 attempt=job["attempts"], at=at, status=outcome, summary=summary,
                 criteria=job["criteria"], deliverables=job["deliverables"],
                 changes=task["changes"] if outcome == "done" else [],
-                target=result.get("target"), branch=task.get("branch"),
+                target=result.get("target") if outcome == "rework" else None, branch=task.get("branch"),
                 base_commit=task.get("base_commit"), commit=task.get("commit"),
                 verdict=VERDICTS.get(outcome, "") if job["role"] in REVIEWS else "")
     data.update({name: result.get(name, []) if outcome != "stale" else [] for name in FIELDS})

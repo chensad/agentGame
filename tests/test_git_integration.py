@@ -19,7 +19,7 @@ class GitIntegration(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
         shutil.copytree(ROOT / ".agent", self.root / ".agent",
-                        ignore=shutil.ignore_patterns("workspaces", "*.lock"))
+                        ignore=shutil.ignore_patterns("workspaces", "memory", "*.lock"))
         shutil.copytree(ROOT / "examples", self.root / "examples")
         shutil.copy2(ROOT / ".gitignore", self.root)
         git(self.root, "init", "-q", "-b", "main")
@@ -62,6 +62,12 @@ class GitIntegration(unittest.TestCase):
         self.assertEqual(run["git"]["develop_commit"], self.revision("develop"))
         self.assertNotEqual(self.revision("develop"), self.base)
         self.assertTrue((self.root / "games/orbit/index.html").is_file())
+        self.assertEqual(run["memory_status"], "saved")
+        for job in run["tasks"]:
+            record = job["handoff"]
+            self.assertEqual(record["branch"], job["branch"])
+            self.assertEqual(record["commit"], job["commit"])
+            self.assertEqual(self.engine.memory(run["game"], job["role"])[0]["commit"], job["commit"])
 
     def test_parallel_commits_rework_and_independent_review(self):
         self.finish(self.engine.claim(self.rid))
@@ -101,6 +107,7 @@ class GitIntegration(unittest.TestCase):
         failed = run_workers(self.engine, self.rid)
         self.assertEqual(failed["git"]["status"], "blocked")
         self.assertFalse(failed["git"]["checks"][-1]["ok"])
+        self.assertEqual(self.engine.memory("orbit", "tester"), [])
         self.assertEqual(self.revision("develop"), self.base)
         self.assertFalse((self.root / "games/orbit").exists())
         flag.touch()

@@ -144,6 +144,11 @@ class RoleMemory(unittest.TestCase):
         self.assertEqual(self.read()[0]["lessons"], ["统一使用秒"])
         self.assertEqual(self.read("artist"), [])
 
+    def test_generated_run_suffix_does_not_look_like_a_secret(self):
+        self.run_data.update(id="sk-racer-d9b926e5", game="sk-racer")
+        self.assertEqual(remember(self.root, self.run_data), 2)
+        self.assertTrue(self.read(game="sk-racer"))
+
     def test_multiple_accepted_tasks_of_one_role(self):
         self.run_data["tasks"].append(job("input", "developer", "done"))
         handoff = self.run_data["tasks"][-1]["handoff"]

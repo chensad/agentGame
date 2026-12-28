@@ -8,6 +8,8 @@
     "at": {"type": "string", "format": "date-time"},
     "sender": {"$ref": "#/$defs/endpoint"},
     "actor": {"type": "string", "minLength": 1, "maxLength": 120},
+    "attempt": {"type": "integer", "minimum": 1},
+    "stale": {"type": "boolean"},
     "to": {"$ref": "#/$defs/endpoint"},
     "kind": {"enum": ["info", "question", "reply", "suggestion", "escalation", "decision"]},
     "text": {"type": "string", "minLength": 1, "maxLength": 2000},

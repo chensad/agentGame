@@ -66,13 +66,15 @@ def post(run, sender, to, kind, text, reply_to=None):
 
     history = run.get("messages", [])
     if kind == "reply":
-        if not any(m["id"] == reply_to and m["sender"] == to and m["to"] == sender
+        if not any(m["id"] == reply_to and m["sender"] == to and m["to"] == sender and not m.get("stale")
                    for m in history):
-            raise Error("回复必须指向双方之间收到的原消息")
+            raise Error("回复必须指向双方之间收到的有效消息")
     elif reply_to is not None:
         raise Error("仅回复可以指定原消息 ID")
     message = dict(id=f"m-{len(history) + 1}", at=_now(), sender=sender, actor=actor,
                    to=to, kind=kind, text=text, reply_to=reply_to)
+    if source is not None:
+        message["attempt"] = source.get("attempts", 1)
     validate(message, "message")
     run.setdefault("messages", []).append(message)
     return message.copy()
@@ -83,6 +85,15 @@ def messages(run, endpoint):
     _endpoint(run, endpoint)
     return [m.copy() for m in run.get("messages", [])
             if endpoint in (MANAGER, m["to"], m["sender"])]
+
+
+def invalidate(run, task):
+    """Archive obsolete advice and its replies, preserving the audit trail."""
+    archived = set()
+    for item in run.get("messages", []):
+        if item["sender"] == task["id"] or item.get("reply_to") in archived:
+            item["stale"] = True
+            archived.add(item["id"])
 
 
 def _now():
@@ -135,8 +146,9 @@ def remember(root, run):
         return 0
     run_id = identifier(run["id"], "运行 ID")
     game = identifier(run["game"], "项目名", 40)
-    if sensitive(run_id, run) or sensitive(game, run):
-        return 0
+    generated = re.fullmatch(re.escape(game) + "-[a-f0-9]{8}", run_id)
+    if sensitive(game, run) or (not generated and sensitive(run_id, run)):
+        raise Error("项目标识含疑似凭据，未归档记忆")
     at = run.get("updated_at") or _now()
     pending = {}
     for task in run["tasks"]:
