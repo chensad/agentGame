@@ -1,6 +1,7 @@
 """Task worktrees and local, per-run integration refs. Never publish develop or main."""
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -45,8 +46,13 @@ def _status(root, *paths):
 
 def start(root, run):
     """Fork the run from a committed develop, without checking out either ref."""
+    version = re.search(r"(\d+)\.(\d+)", git(root, "--version"))
+    if not version or tuple(map(int, version.groups())) < (2, 38):
+        raise Error("Git 工作流需要 Git 2.38 或更高版本")
     if Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root.resolve():
         raise Error("工作目录必须为 Git 仓库根目录")
+    git(root, "var", "GIT_AUTHOR_IDENT")
+    git(root, "var", "GIT_COMMITTER_IDENT")
     if _status(root, _game(run)):
         raise Error("游戏目录存在未提交、未跟踪或忽略的文件，请先核对原件")
     base = git(root, "rev-parse", "--verify", "refs/heads/develop^{commit}")

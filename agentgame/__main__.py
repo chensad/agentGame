@@ -33,6 +33,8 @@ def parser():
         return p
 
     add("verify", "检查工作流、角色与任务范围")
+    add("guard-main", "为本地仓库安装 main 引用和推送保护")
+    add("main-plan", "只读预览 main 和 develop 的版本及差异")
     add("workflows", "查看完整流程定义")
     add("integrate", "重新检查候选分支并尝试合入本地 develop", True)
     for cmd in ("create", "demo"):
@@ -96,6 +98,13 @@ def main():
     if cmd == "verify":
         for name, flow in engine.flows.items():
             print(f"✓ {name:12} {len(flow['stages'])} 阶段  {flow['name']}")
+    elif cmd in ("guard-main", "main-plan"):
+        from . import main_guard
+        if cmd == "guard-main":
+            main_guard.install(engine.root)
+            print("已安装本地 main 引用和推送保护，仅对当前仓库及其 worktree 生效。")
+        else:
+            print(main_guard.plan(engine.root))
     elif cmd == "workflows":
         output(list(engine.flows.values()))
     elif cmd == "serve":

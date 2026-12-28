@@ -63,7 +63,7 @@ def rework(target, summary):
     return {"status": "rework", "target": target, "summary": summary}
 
 
-def qa():
+def qa(record=True):
     for name, owner in SOURCES.items():
         if not Path(name).is_file() or Path(name).read_bytes() != (ASSETS / name).read_bytes():
             return rework(owner, f"{name} 缺失或内容与样例不一致")
@@ -78,7 +78,8 @@ def qa():
         summary += "Node.js 已验证场景脚本语法及移动边界、生成、得分、受击保护、结束与重开逻辑。"
     else:
         summary += "未找到 Node.js，跳过 JavaScript 测试。"
-    write("reports/qa.md", f"# 自动测试\n\n{summary}\n\n本步骤未执行浏览器实机测试。\n")
+    if record:
+        write("reports/qa.md", f"# 自动测试\n\n{summary}\n\n本步骤未执行浏览器实机测试。\n")
     return done(summary)
 
 
@@ -125,6 +126,10 @@ def run(task):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--verify"]:
+        result = qa(record=False)
+        print(result["summary"])
+        sys.exit(0 if result["status"] == "done" else 1)
     try:
         result = run(json.load(sys.stdin)["task"]["id"])
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

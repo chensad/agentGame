@@ -2,6 +2,8 @@
 
 用于游戏研发的多 Agent 协作框架。主 Agent 拆分和验收，策划、架构、开发、美术、测试与审查在独立工作区执行。聊天、命令行与中文管理台读写同一份任务状态。
 
+Git 项目在 `develop` 上启动。每次领取分配独立任务分支和 worktree，交付后自动提交，经独立测试、审查、集成检查后合入本地 `develop`。**合入 main 必须由用户单独确认。** 详见 [Git 协作与主分支保护](docs/git-workflow.md)。
+
 ![AgentGame 本地工作台](docs/dashboard.png)
 
 ## 三种用法
@@ -16,7 +18,7 @@
 
 ### 在浏览器管理
 
-已有 Python 3.10+、PyYAML 和 jsonschema 时直接执行 `./agent serve`，打开 [本机工作台](http://127.0.0.1:8765/)。首次安装可在虚拟环境中运行以下命令。
+新克隆的仓库请先 `git switch develop`，再用 `./agent guard-main` 安装本地保护。已有 Python 3.10+、PyYAML 和 jsonschema 时直接执行 `./agent serve`，打开 [本机工作台](http://127.0.0.1:8765/)。首次安装可在虚拟环境中运行以下命令。
 
 ```bash
 python3 -m venv .venv
@@ -100,14 +102,14 @@ python3 -m agentgame serve
 | [.agent/roles](.agent/roles) 与 [.agent/templates](.agent/templates) | 7 种角色及设计、架构、决策、测试、审查与交接模板 |
 | [.agent/workflows](.agent/workflows) 与 [.agent/schemas](.agent/schemas) | 流程定义和结构校验 |
 | [agentgame](agentgame) | Python 调度器、CLI、本机服务和工作台 |
-| games/GAME/ | 游戏根目录，各轮已合入的成果 |
+| games/GAME/ | 游戏根目录，各轮已合入的成果，Git 模式在集成通过后更新 |
 | tasks/RUN/ | 运行状态、事件和 Markdown 交付物快照 |
 | reports/RUN.md | 自动生成的本轮交接报告 |
 | .agent/workspaces/ | 临时工作区，成功后清理，阻塞或失败时保留以便排查 |
 
-默认使用独立目录副本。已有初始提交的 Git 仓库可在创建时加 `--workspace git`，为每次领取建立临时 detached worktree。合入时只同步允许范围内的游戏文件，不自动提交、推送或删除原文件。同一游戏只允许一个未结束流程。文件所有权检查用于发现冲突，执行程序仍需可信。
+默认使用 `auto`。Git 仓库需要 Git 2.38+、提交身份和本地 develop。普通目录采用独立副本。可用 `--workspace copy` 显式离线运行。Git 模式只提交允许范围内的游戏文件，自动合入本地 develop 后停止。同一游戏只允许一个未结束流程。文件所有权检查用于发现冲突，执行程序仍需可信。
 
-默认以 `src/`、`assets/`、`tests/` 等作为游戏开发目录。接入已有项目时，先将游戏放入 `games/GAME/`，按引擎目录调整 YAML 后再创建流程。阶段的 `needs` 列出依赖，`writes` 中以斜杠结尾的路径表示整个目录，其他项表示精确文件。每个 `deliverables` 都应是范围内的非空文件。并行任务不得声明重叠写入范围。修改配置和流程后运行 `./agent verify` 并重启管理台。现有任务保留创建时的阶段定义。
+默认以 `src/`、`assets/`、`tests/` 等作为游戏开发目录。接入已有项目时，先将游戏放入 `games/GAME/`，按引擎目录调整 YAML，在 Git 模式下提交游戏基线和配置后再创建流程。阶段的 `needs` 列出依赖，`writes` 中以斜杠结尾的路径表示整个目录，其他项表示精确文件。每个 `deliverables` 都应是范围内的非空文件。并行任务不得声明重叠写入范围。修改配置和流程后运行 `./agent verify` 并重启管理台。现有任务保留创建时的阶段定义。
 
 ## 验证与复用
 

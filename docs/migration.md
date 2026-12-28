@@ -19,7 +19,7 @@ Windows 可使用 `py -3` 或已配置的 `python`。解压后执行位丢失时
 
 1. 在原平台使用 `./agent pause RUN` 暂停派发。用 `status RUN --json` 查看活动任务，等现有执行者交接。若进程已中断，先保留需要的本地改动，再用 `recover RUN TASK --note "中断原因"` 注销旧凭据。
 2. 确认不再有 `running`。迁移上述框架，同时复制 `games/GAME/`、`tasks/RUN/` 与 `reports/RUN.md`。保留多轮历史时复制相应的全部记录。不要在两个主机上同时推进同一份运行记录。
-3. 原运行选择了 Git 模式时，在目标机器上准备包含初始提交的可写 Git 仓库。复制模式不需要 Git。游戏引擎、平台 SDK 和外部依赖需在目标机重新准备。
+3. 原运行选择了 Git 模式时，还须迁移包含 develop、integration/RUN 以及 agent/RUN/* 等相关本地分支的完整提交历史。可在原目录用 `git bundle create /安全路径/agentgame.bundle --branches` 保存全部本地分支，在目标目录先用 `git init -b import-empty` 建立空仓库，再通过 `git fetch /安全路径/agentgame.bundle 'refs/heads/*:refs/heads/*'` 向空仓库导入，再切换到 develop 并安装本地保护。不要覆盖目标机器已有分支。Git 模式的未完成游戏代码仍在候选分支内，目标 games 目录使用检出的 develop 版本。复制模式不需要 Git。游戏引擎、平台 SDK 和外部依赖需在目标机重新准备。
 4. 在新目录执行 `python3 -m agentgame verify`、`python3 -m agentgame status RUN --json`，核对游戏路径、阶段、阻塞原因和待审批事项。使用 `resume RUN` 恢复派发，然后让新平台接管。等待中的审批仍须由用户决定。
 5. 用下一项 `claim` 返回的新工作区继续开发。不得复用旧机绝对路径。自动化迁移测试见 `tests/test_engine.py` 中的 `test_portable_handoff`。
 

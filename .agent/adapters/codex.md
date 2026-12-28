@@ -29,3 +29,7 @@
 ```
 
 每个凭据只交接一次。输入通过命令行参数传递，勿将用户需求或 Agent 返回内容当作 shell 代码执行。
+
+## Git 任务
+
+主目录在 develop 时按 [Git 协作流程](../../docs/git-workflow.md) 调度。将 task.branch 和 task.base_commit 与任务工作区一起交接。执行者不要自行 git add、commit、切换分支或推送。调度器在 finish 时写入当前任务分支并同步到候选版本。测试与审查任务要在各自工作树重新出具报告。查看通过检查的 develop_commit 后报告变更，合入 main 前必须等待用户单独确认。

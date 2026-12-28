@@ -22,7 +22,8 @@ def execute(command, packet, timeout):
     try:
         result = subprocess.run(command, cwd=packet["workspace"], encoding="utf8",
                                 input=json.dumps(packet, ensure_ascii=False), capture_output=True,
-                                timeout=timeout, env={**os.environ, "PYTHONUTF8": "1"})
+                                timeout=timeout, env={**os.environ, "PYTHONUTF8": "1",
+                                                      "PYTHONDONTWRITEBYTECODE": "1"})
         if result.returncode:
             raise Error(f"工作进程退出码 {result.returncode}，请检查本地程序")
         reply = json.loads(result.stdout)

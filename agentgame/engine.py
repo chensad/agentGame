@@ -41,6 +41,8 @@ def refresh(run):
         return
     if states == {"done"}:
         stage = run.get("git", {}).get("status", "integrated")
+        if stage == "building":
+            run["git"].update(status="blocked", reason="所有阶段已交付，等待集成检查")
         if stage == "integrated":
             run.update(paused=False, status="done")
         else:
@@ -142,7 +144,8 @@ class Engine:
         identifier(game, "项目名", 40)
         mode = workspace or self.cfg["workspace"]
         if mode == "auto":
-            mode = "git" if (self.root / ".git").exists() else "copy"
+            dotgit = self.root / ".git"
+            mode = "git" if dotgit.is_file() or (dotgit / "HEAD").is_file() else "copy"
         if mode not in ("copy", "git"):
             raise Error("工作区模式须为 copy 或 git")
         run = dict(version=1, id=f"{game}-{secrets.token_hex(4)}", workflow=flow,

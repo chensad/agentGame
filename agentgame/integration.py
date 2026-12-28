@@ -90,14 +90,9 @@ def candidate(root, run):
     git(root, "merge-base", "--is-ancestor", info["base"], current)
     if current == info["base"]:
         return current, head
-    if names(root, info["base"], current):
-        tree = git(root, "merge-tree", "--write-tree", current, head).splitlines()[0]
-        if git(root, "diff", "--name-only", head, tree, "--", f"games/{run['game']}/"):
-            raise Error("develop 中的同一游戏已更新，请基于新版本重新开发和审查")
-        combined = git(root, "commit-tree", tree, "-p", current, "-p", head,
-                       "-m", f"Integrate {run['id']} into develop")
-        return current, combined
-    tree = git(root, "rev-parse", f"{head}^{{tree}}")
+    tree = git(root, "merge-tree", "--write-tree", current, head).splitlines()[0]
+    if git(root, "diff", "--name-only", head, tree, "--", f"games/{run['game']}/"):
+        raise Error("develop 中的同一游戏已更新，请基于新版本重新开发和审查")
     return current, git(root, "commit-tree", tree, "-p", current, "-p", head,
                         "-m", f"Integrate {run['id']} into develop")
 
@@ -129,6 +124,8 @@ def test_tree(root, run, cfg, commit):
                     if not path.is_file() or not path.stat().st_size:
                         raise Error(f"成品缺少交付物 {name}")
             commands = test_commands(game, cfg)
+            if run["workflow"] == "demo":
+                commands.insert(0, [sys.executable, str(root / "examples/demo_worker.py"), "--verify"])
             for cmd in commands:
                 result = subprocess.run(cmd, cwd=game, capture_output=True, encoding="utf8",
                                         errors="replace", timeout=cfg["timeout_seconds"],

@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 PATTERNS = (
     "agent", "AGENTS.md", "README.md", "requirements.txt", ".gitignore",
+    ".github/workflows/verify.yml",
     ".agent/config.yaml", ".agent/constitution.md", ".agent/roles/*.md",
     ".agent/workflows/*.yaml", ".agent/adapters/*.md", ".agent/protocols/*.md",
     ".agent/schemas/*.json", ".agent/templates/*.md",

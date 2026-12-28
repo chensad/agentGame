@@ -110,6 +110,12 @@ def prepare(root, run, task):
         if manifest(dest) != files:
             raise Error("创建工作区期间文件有变动，请重试")
     save_json(folder / "baseline.json", files)
+    if run["workspace"] == "git" and task.get("role") in ("tester", "reviewer"):
+        # Force this attempt to produce its own report, even after a rework.
+        # Only the disposable task checkout is affected.
+        for name in task["deliverables"]:
+            if name.startswith("reports/") and name.endswith(".md"):
+                under(dest, safe_path(name)).unlink(missing_ok=True)
     return dest
 
 
