@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentGame team policy v1",
+  "type": "object",
+  "required": ["version", "roles"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"type": "integer", "const": 1},
+    "roles": {
+      "type": "object",
+      "required": ["manager", "designer", "architect", "developer", "artist", "tester", "reviewer"],
+      "maxProperties": 7,
+      "additionalProperties": {"$ref": "#/$defs/profile"}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "list": {
+      "type": "array", "uniqueItems": true, "minItems": 1,
+      "items": {"$ref": "#/$defs/text"}
+    },
+    "profile": {
+      "type": "object",
+      "required": ["name", "mission", "writes", "may_rework", "capabilities", "escalate", "handoff", "memory"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "mission": {"$ref": "#/$defs/text"},
+        "writes": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "may_rework": {"type": "boolean"},
+        "capabilities": {"$ref": "#/$defs/list"},
+        "escalate": {"$ref": "#/$defs/list"},
+        "handoff": {"$ref": "#/$defs/list"},
+        "memory": {"$ref": "#/$defs/list"}
+      }
+    }
+  }
+}
