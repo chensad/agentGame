@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from . import journal
 from .engine import public
 from .runner import demo, run_workers
 from .spec import Error, safe_path
@@ -53,6 +54,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.action()
             elif url.path == "/api/state":
                 return self.send(dict(team=self.engine.team, workflows=list(self.engine.flows.values()),
+                                      memory_games=journal.memory_games(self.engine.root, self.engine.team),
                                       runs=[public(r) for r in self.engine.runs()]))
             elif url.path == "/api/memory":
                 params = parse_qs(url.query)

@@ -13,7 +13,7 @@ PATTERNS = (
     "agentgame/*.py", "agentgame/web/*.css", "agentgame/web/*.js", "agentgame/web/*.html",
     "agentgame/web/han.woff2", "agentgame/web/FONT-LICENSE.txt",
     "examples/demo_worker.py", "examples/demo_assets/*.js", "examples/demo_assets/*.html",
-    "tests/test_*.py", "scripts/export_template.py", "docs/dashboard.png",
+    "tests/test_*.py", "scripts/export_template.py", "docs/dashboard.png", "docs/team.png",
     "docs/*.md", "docs/decisions/*.md",
 )
 

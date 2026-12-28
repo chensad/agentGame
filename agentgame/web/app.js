@@ -324,7 +324,7 @@ function teamView(roleId, requestedGame) {
   }
   const role = ids.includes(roleId) ? roleId : ids[0];
   const profile = team[role];
-  const games = [...new Set(state.runs.map(item => item.game))];
+  const games = [...new Set([...state.runs.map(item => item.game), ...(state.memory_games || [])])];
   const game = games.includes(requestedGame) ? requestedGame : games[0];
   const avatar = id => `<span class="role-icon ${id}">${icon(roleInfo(id)[1])}</span>`;
   const roster = ids.map(id => `<a class="task" href="${teamPath(id, game)}" ${id === role ? 'aria-current="page"' : ''}>

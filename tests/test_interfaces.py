@@ -78,6 +78,17 @@ class Interfaces(unittest.TestCase):
         self.assertEqual(p["messages"][0]["sender"], "@manager")
         self.assertEqual(p["messages"][0]["text"], "覆盖横屏")
 
+    def test_imported_memory_available_without_run_history(self):
+        directory = self.root / ".agent/memory"
+        for game in ("imported", "Invalid"):
+            path = directory / game / "artist.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(dict(version=1, game=game, role="artist", entries=[], forgotten=[])))
+        state = self.request("/api/state")
+        self.assertEqual(state["runs"], [])
+        self.assertEqual(state["memory_games"], ["imported"])
+        self.assertEqual(self.request("/api/memory?game=imported&role=artist"), {"entries": []})
+
     def test_messages_blocked_and_cancel(self):
         rid = self.engine.create("feature", "alpha", "触摸输入")["id"]
         p = self.engine.claim(rid)

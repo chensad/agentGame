@@ -60,7 +60,6 @@ def rework(run, target, reason):
     if "git" in run:
         run["git"].update(status="building", checks=[], reason="")
     clear_delivery(target)
-    journal.invalidate(run, target)
     for other in run["tasks"]:
         if target["id"] not in ancestors(run["tasks"], other["id"]):
             continue
@@ -87,6 +86,7 @@ def clear_delivery(task):
 
 
 def failure(run, task, message, kind="failed"):
+    journal.invalidate(run, task)
     task["failures"] += 1
     task["summary"] = message
     task["status"] = "failed" if task["failures"] >= run["max_attempts"] else "ready"
@@ -319,8 +319,6 @@ class Engine:
                 if previous != task["role"] and {previous, task["role"]} & handoff.REVIEWS:
                     raise Error("请分配独立的测试或审查 Agent")
             clear_delivery(task)
-            if task["attempts"]:
-                journal.invalidate(run, task)
             task.update(agent=actor, status="running", attempts=task["attempts"] + 1,
                         lease="job-" + secrets.token_hex(12))
             disk.prepare(self.root, run, task)

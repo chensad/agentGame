@@ -2,6 +2,8 @@
 
 用于游戏研发的多 Agent 协作框架。主 Agent 拆分和验收，策划、架构、开发、美术、测试与审查在独立工作区执行。聊天、命令行与中文管理台读写同一份任务状态。
 
+[七个岗位的协作方式](docs/team.md) 包括权限上限、专业直连、主 Agent 协调、按验收标准交接和按游戏与岗位分别积累的长期记忆。执行 `./agent team` 可查看实际配置。
+
 Git 项目在 `develop` 上启动。每次领取分配独立任务分支和 worktree，交付后自动提交，经独立测试、审查、集成检查后合入本地 `develop`。**合入 main 必须由用户单独确认。** 详见 [Git 协作与主分支保护](docs/git-workflow.md)。
 
 ![AgentGame 本地工作台](docs/dashboard.png)
@@ -31,6 +33,7 @@ python3 -m agentgame serve
 在 Windows 上可使用 `py -3 -m venv .venv`，用 `.venv\Scripts\python.exe -m pip install -r requirements.txt` 安装，之后用 `.venv\Scripts\python.exe -m agentgame serve` 启动。所有 `./agent` 命令都能换成 `python -m agentgame`。
 
 - **工作台**　查看任务、负责人、写入范围、验收标准和事件，控制暂停、恢复、审批、重试及返工。点交付的 Markdown 文件可查看该轮留存的原文。
+- **团队角色**　查看七个岗位的职责、权限、上报条件和交接要求。选择游戏查看本机记忆。回到工作台，在「团队消息」里查阅专业讨论、发送协调意见或回复上报。
 - **流程库**　预览各阶段、并行关系和审批点。新建任务时输入项目名和需求。项目名以小写字母开头，限小写字母、数字和连字符，最多 40 字符。
 - **运行记录**　切换项目和历史记录。普通任务创建后，点「复制接管指令」发到当前项目的 Agent 聊天，或启动已配置的本地 Worker。仅开着网页不会调用模型。
 - **星湾拾光**　内置离线演示会自动跑完 6 个阶段，交付可试玩游戏。脚本使用项目自带的示例源文件，无需模型或 API 密钥。有 Node.js 时还会执行规则测试。工作台只托管内置演示，其他游戏按各自的启动文档运行。
@@ -52,7 +55,12 @@ python3 -m agentgame serve
 ./agent status RUN --json
 ./agent claim RUN --agent designer-1 --task design
 ./agent packet RUN design
-./agent finish RUN design --lease LEASE --summary "已写入玩法方案，包含输入、单局与验收场景"
+./agent finish RUN design --lease LEASE --summary "已交付 docs/design.md" \
+  --verification "第 1 节列出触控与键盘操作、采矿、结算和重开" \
+  --verification "第 2 节比较引擎方案，列出首版资源需求和待确认项" \
+  --verification "第 3 节说明 90 秒内返航结算场景和预期得分"
+./agent messages RUN
+./agent handoffs RUN --task design
 ./agent report RUN
 ```
 
@@ -98,6 +106,7 @@ python3 -m agentgame serve
 | 路径 | 说明 |
 | --- | --- |
 | [.agent/constitution.md](.agent/constitution.md) | 全局协作规范与 L3 权限 |
+| [.agent/team.yaml](.agent/team.yaml) | 岗位职责、写入上限、退回资格、上报条件、交接与记忆范围 |
 | [.agent/config.yaml](.agent/config.yaml) | 默认最多同时执行 3 个任务，累计失败或被退回 3 次后停止自动重试，单次进程超时 900 秒 |
 | [.agent/roles](.agent/roles) 与 [.agent/templates](.agent/templates) | 7 种角色及设计、架构、决策、测试、审查与交接模板 |
 | [.agent/workflows](.agent/workflows) 与 [.agent/schemas](.agent/schemas) | 流程定义和结构校验 |
@@ -106,6 +115,7 @@ python3 -m agentgame serve
 | tasks/RUN/ | 运行状态、事件和 Markdown 交付物快照 |
 | reports/RUN.md | 自动生成的本轮交接报告 |
 | .agent/workspaces/ | 临时工作区，成功后清理，阻塞或失败时保留以便排查 |
+| .agent/memory/GAME/ROLE.json | 本机按游戏和角色隔离的已验收经验，默认不进 Git 和模板 |
 
 默认使用 `auto`。Git 仓库需要 Git 2.38+、提交身份和本地 develop。普通目录采用独立副本。可用 `--workspace copy` 显式离线运行。Git 模式只提交允许范围内的游戏文件，自动合入本地 develop 后停止。同一游戏只允许一个未结束流程。文件所有权检查用于发现冲突，执行程序仍需可信。
 

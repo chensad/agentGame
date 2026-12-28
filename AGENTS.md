@@ -15,6 +15,12 @@
 
 工作流、角色和项目历史属于可迁移资料。接入其他平台时遵循 [Worker 协议](.agent/protocols/worker.md) 和 [迁移指南](docs/migration.md)。
 
+## 七个岗位如何配合
+
+- 派工前读取[团队协作约定](docs/team.md)和 `./agent team ROLE`。主 Agent 负责统筹，交付任务中的 manager 仅拥有任务范围内的权限。领取后只按 `task.writes` 写入，按任务包的 `permissions.handoff` 核对本岗交付。
+- 只给每个执行者提供本岗的记忆和本任务的消息。专业问题允许直接询问对方任务，由主 Agent 使用有效任务凭据转发并传达答复。定期查看 `./agent messages RUN`，跳过已失效的消息。跨模块争议、权限变更和主动建议交给 `@manager`。协调意见、记忆与验收结论均不授予用户权限。
+- 使用[任务交接模板](.agent/templates/task-handoff.md)。新流程完成时每条验收标准按顺序给出一条实证，测试与审查还要给出明确结论。核实证据后再交接。交付后查看 `./agent handoffs RUN` 和归档状态，若记忆写入出现警告，向用户说明受影响的岗位。
+
 ## Git 协作与主分支确认
 
 - 阅读 [Git 协作流程](docs/git-workflow.md)。默认在 develop 调度。每名子 Agent 每次领取使用独立分支和独立 worktree，任务执行者只修改自己的工作树。游戏任务由调度器在 finish 时自动提交，测试、审查和集成检查全部通过后才写入 develop。

@@ -52,7 +52,7 @@
 
 - `messages` 每项填写 `to`、`kind`、`text`，调度器绑定发件身份。用 `info` 或 `question` 发给同轮其他任务 ID 或 `@manager`。用 `reply` 回复原发件方，并用 `reply_to` 指定收到的原消息 ID。其他类型省略 `reply_to`。
 - `suggestion` 和 `escalation` 必须发给 `@manager`。返回的 `suggestions` 也会逐条转发给它，避免重复提交。只有主 Agent 能发送协调消息 `decision`，它不会改变审批状态。交付阶段的 `manager` 岗位仍以任务 ID 发信。
-- 进程一次读取任务包，结果内的消息在交接时提交。运行中需要交流时，由本机调度端执行 [send 和 packet](../adapters/codex.md) 转发和刷新。已失效的任务不能发信，整轮结束后消息只读。
+- 进程一次读取任务包，结果内的消息在交接时提交。运行中需要交流时，由本机调度端执行 [send 和 packet](../adapters/codex.md) 转发和刷新。任务发信带尝试次数 `attempt`。失败、返工或接管后，旧任务的发信及其回复在历史中标为 `stale`，后续任务包不再包含它们。审批和解除阻塞后保留答复。整轮结束后消息只读。
 - v2 整轮成功后才按游戏和岗位归档各任务最终有效交接的摘要、经验和来源。Git 模式还须集成成功。消息历史和交接报告单独保留。参见[记忆迁移](../../docs/migration.md)。
 
 ## 自动推进

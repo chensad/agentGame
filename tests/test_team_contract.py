@@ -130,6 +130,20 @@ class TeamContract(unittest.TestCase):
         self.assertEqual(self.engine.get(self.rid)["status"], "approval")
         self.assertEqual(self.engine.memory("orbit", "designer"), [])
 
+    def test_manager_reply_survives_approval_and_unblock(self):
+        for status, action in (("blocked", "unblock"), ("decision", "approve")):
+            p = self.claim("design")
+            state = self.finish(p, status=status, summary="确认目标设备")
+            question = state["messages"][-1]
+            self.assertEqual(question["kind"], "escalation")
+            reply = self.engine.send(self.rid, "design", "reply", "横屏测试机",
+                                     reply_to=question["id"])
+            self.assertIsNone(self.engine.claim(self.rid))
+            self.engine.action(self.rid, action, "design", "范围已明确")
+        packet = self.claim("design")
+        self.assertEqual(len(packet["messages"]), 4)
+        self.assertEqual(packet["messages"][-2:], [question, reply])
+
     def test_rework_does_not_publish_stale_messages_or_memories(self):
         dev, art = self.parallel()
         with self.assertRaisesRegex(Error, "无权"):

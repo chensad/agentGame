@@ -130,6 +130,25 @@ def _load(root, game, role):
     return data
 
 
+def memory_games(root, roles):
+    """Include imported archives even if no run history was transferred."""
+    directory = root / ".agent/memory"
+    if directory.is_symlink() or not directory.is_dir():
+        return []
+    games = []
+    for folder in directory.iterdir():
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        try:
+            identifier(folder.name, "项目名", 40)
+        except Error:
+            continue
+        files = (folder / f"{role}.json" for role in roles)
+        if any(not path.is_symlink() and path.is_file() for path in files):
+            games.append(folder.name)
+    return sorted(games)
+
+
 def read_memory(root, game, role, limit=10):
     """Return recent entries in chronological order, or the full archive with None."""
     if limit is not None and (type(limit) is not int or limit < 1):
