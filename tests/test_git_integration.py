@@ -115,7 +115,8 @@ class GitIntegration(unittest.TestCase):
         self.assertEqual(self.revision("develop"), self.base)
         self.engine.action(self.rid, "redo", "review", "重新执行独立审查")
         review = self.engine.claim(self.rid, task_id="review")
-        run = self.finish(review, dict(status="done", summary="旧文件不能代替本次审查"))
+        run = self.finish(review, dict(status="done", summary="旧文件不能代替本次审查",
+                                       verdict="APPROVED", verification=["旧报告"]))
         self.assertNotEqual(find(run, "review")["status"], "done")
         self.assert_integrated(run_workers(self.engine, self.rid))
 
@@ -168,7 +169,8 @@ class GitIntegration(unittest.TestCase):
         design = Path(p["workspace"]) / "docs/design.md"
         design.parent.mkdir()
         design.write_text("# Moon\n")
-        pending = self.finish(p, dict(status="done", summary="设计待审批"))
+        pending = self.finish(p, dict(status="done", summary="设计待审批",
+                                              verification=list(p["task"]["criteria"])))
         self.assertEqual(pending["status"], "approval")
         self.assertIsNone(self.engine.claim(self.rid))
         self.engine.action(self.rid, "approve", "architecture", "同意设计")

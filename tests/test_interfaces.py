@@ -47,7 +47,8 @@ class Interfaces(unittest.TestCase):
         path = Path(job["workspace"]) / "docs/design.md"
         path.parent.mkdir()
         path.write_text("# v1")
-        self.engine.finish(rid, "design", job["task"]["lease"], dict(status="done", summary="初版"))
+        self.engine.finish(rid, "design", job["task"]["lease"], dict(status="done", summary="初版",
+                                verification=list(job["task"]["criteria"])))
         (self.root / "games/alpha/docs/design.md").write_text("# v2")
         url = f"/api/artifact?run={rid}&path="
         self.assertEqual(self.request(url + "docs/design.md"), b"# v1")
@@ -86,7 +87,9 @@ from pathlib import Path
 import json, sys
 job = json.load(sys.stdin)
 task = job['task']
-result = dict(status='done', summary='ok')
+result = dict(status='done', summary='ok', verification=task['criteria'])
+if task['role'] in ('tester','reviewer'):
+    result['verdict'] = 'APPROVED'
 if task['id'] == 'architecture':
     assert task['approved'] and 'confirmed' in job['notes'][-1]['message']
 if task['id'] == 'qa' and task['attempts'] == 1:

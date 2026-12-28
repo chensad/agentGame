@@ -125,13 +125,57 @@ def run(task):
     raise ValueError(f"未知演示任务 {task}")
 
 
+def deliver(packet):
+    """Demonstrate the same evidence and communication contract as a real worker."""
+    task = packet["task"]
+    name = task["id"]
+    result = run(name)
+    if packet["version"] == 1 or result["status"] != "done":
+        return result
+    for path in task["deliverables"]:
+        if not Path(path).is_file() or not Path(path).stat().st_size:
+            raise ValueError(f"文件未生成 {path}")
+    if name == "brief":
+        if Path("docs/brief.md").read_text(encoding="utf8") != BRIEF:
+            raise ValueError("玩法说明与演示约定不一致")
+        proof = "已逐字核对 docs/brief.md 的规则、计分、输入与结束条件"
+        result["messages"] = [dict(to="scene", kind="info", text="触屏拖动与键盘都要支持，见 docs/brief.md。")]
+        result["lessons"] = ["单局 45 秒，起始 3 点护盾，受击后 1 秒保护。"]
+    elif name in ("logic", "scene"):
+        files = [file for file, owner in SOURCES.items() if name == owner]
+        if not all(Path(file).read_bytes() == (ASSETS / file).read_bytes() for file in files):
+            raise ValueError("交付文件与样例不一致")
+        proof = f"{'、'.join(files)} 已与离线样例逐字节核对，行为回归由 QA 执行"
+        if name == "logic":
+            result["messages"] = [dict(to="scene", kind="info", text="场景加载顺序为 game.js、scene.js。")]
+            result["lessons"] = ["碰撞用例需区分首次受击和保护期内重复受击。"]
+        else:
+            result["issues"] = ["未进行移动设备真机操作"]
+            result["lessons"] = ["在上层界面显示剩余时间和护盾，避免遮挡飞船。"]
+    elif name in ("qa", "review"):
+        proof = result["summary"]
+        result["verdict"] = "APPROVED"
+        if name == "qa":
+            result["issues"] = ["本阶段未执行浏览器实机操作"]
+            result["suggestions"] = ["补充真机横竖屏切换时的触控回归。"]
+            result["lessons"] = ["固定输入与时步可复现碰撞并验证重开后的初始状态。"]
+        else:
+            result["lessons"] = ["离线资源审查要同时核对脚本加载顺序和外部资源依赖。"]
+    else:
+        proof = "确认两份独立报告均存在且非空，并核对 README.md 已生成"
+        result["next_steps"] = ["在目标浏览器打开 index.html 验证操作与重开。"]
+        result["lessons"] = ["交付时保留两个本地脚本与 HTML 的相对位置。"]
+    result["verification"] = [proof]
+    return result
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--verify"]:
         result = qa(record=False)
         print(result["summary"])
         sys.exit(0 if result["status"] == "done" else 1)
     try:
-        result = run(json.load(sys.stdin)["task"]["id"])
+        result = deliver(json.load(sys.stdin))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         result = {"status": "failed", "summary": str(error)}
     print(json.dumps(result))

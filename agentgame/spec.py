@@ -8,6 +8,8 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
+from . import policy
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -71,7 +73,7 @@ def ancestors(stages, task_id):
     return result
 
 
-def check_workflow(spec, root=ROOT):
+def check_workflow(spec, root=ROOT, team=None):
     validate(spec, "workflow")
     stages = spec["stages"]
     for stage in stages:
@@ -91,6 +93,9 @@ def check_workflow(spec, root=ROOT):
             if (a["id"] not in graph[b["id"]] and b["id"] not in graph[a["id"]]
                     and overlap(a["writes"], b["writes"])):
                 raise Error(f"{a['id']} 和 {b['id']} 并行写入冲突，请隔离目录或声明依赖")
+    team = policy.load_team(root) if team is None else team
+    for stage in stages:
+        policy.check_task(team, stage)
 
 
 def read_yaml(path):
@@ -100,13 +105,14 @@ def read_yaml(path):
         raise Error(f"无法读取 {path.name}: {exc}") from exc
 
 
-def workflows(root=ROOT):
+def workflows(root=ROOT, team=None):
+    team = policy.load_team(root) if team is None else team
     result = {}
     for path in sorted((root / ".agent/workflows").glob("*.yaml")):
         name = identifier(path.stem)
         spec = read_yaml(path)
         try:
-            check_workflow(spec, root)
+            check_workflow(spec, root, team)
         except Error as exc:
             raise Error(f"{name}: {exc}") from exc
         result[name] = dict(spec, id=name)

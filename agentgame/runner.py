@@ -10,6 +10,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from .spec import Error, validate
+from .journal import sensitive
 
 DEMO_BRIEF = "星湾拾光 · 45 秒飞船拾星挑战，支持键盘和触控。内置离线脚本演示。"
 
@@ -30,7 +31,8 @@ def execute(command, packet, timeout):
         validate(reply, "result")
         return reply
     except (ValueError, subprocess.SubprocessError, OSError) as exc:
-        return {"status": "failed", "summary": f"Worker 执行失败：{str(exc)[:800]}"}
+        detail = "返回内容含敏感字段，请检查本地日志" if sensitive(str(exc)) else str(exc)[:800]
+        return {"status": "failed", "summary": f"Worker 执行失败：{detail}"}
 
 
 def run_workers(engine, run_id, command=None, keep_waiting=False):
@@ -63,4 +65,5 @@ def run_workers(engine, run_id, command=None, keep_waiting=False):
                 except Error as exc:
                     if not any(t.get("lease") == task["lease"] for t in engine.get(run_id)["tasks"]):
                         continue  # A manual recovery revoked this worker's lease.
-                    engine.finish(*args, {"status": "failed", "summary": f"结果无效：{str(exc)[:800]}"})
+                    detail = "请检查本地记录" if sensitive(str(exc)) else str(exc)[:800]
+                    engine.finish(*args, {"status": "failed", "summary": f"结果无效：{detail}"})

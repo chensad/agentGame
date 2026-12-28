@@ -32,6 +32,10 @@ class Suite(unittest.TestCase):
 
     def finish(self, packet, status="done", text="已执行测试", **kwargs):
         task = packet["task"]
+        if status == "done":
+            kwargs["verification"] = ["fixture " + c for c in task["criteria"]]
+            if task["role"] in ("reviewer", "tester"):
+                kwargs["verdict"] = "APPROVED"
         return self.engine.finish(self.run_id, task["id"], task["lease"],
                                   dict(status=status, summary=text, **kwargs))
 

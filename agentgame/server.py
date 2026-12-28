@@ -52,8 +52,12 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/action":
                     return self.action()
             elif url.path == "/api/state":
-                return self.send(dict(workflows=list(self.engine.flows.values()),
+                return self.send(dict(team=self.engine.team, workflows=list(self.engine.flows.values()),
                                       runs=[public(r) for r in self.engine.runs()]))
+            elif url.path == "/api/memory":
+                params = parse_qs(url.query)
+                entries = self.engine.memory(params.get("game", [""])[0], params.get("role", [""])[0])
+                return self.send({"entries": entries})
             elif url.path == "/api/artifact":
                 params = parse_qs(url.query)
                 run = self.engine.get(params.get("run", [""])[0])
@@ -95,6 +99,12 @@ class Handler(BaseHTTPRequestHandler):
         action, run_id = body.get("action"), body.get("run")
         if action == "create":
             run = self.engine.create(body.get("workflow"), body.get("game"), body.get("brief"))
+        elif action == "message":
+            if body.keys() - {"action", "run", "to", "kind", "text", "reply_to"}:
+                raise Error("控制台仅允许主 Agent 发信")
+            self.engine.send(run_id, body.get("to"), body.get("kind"), body.get("text"),
+                             reply_to=body.get("reply_to"))
+            return self.send({"id": run_id})
         elif action in ("demo", "run"):
             run = demo(self.engine) if action == "demo" else self.engine.get(run_id)
             if run["workflow"] != "demo" or run["status"] in ("done", "paused", "cancelled"):

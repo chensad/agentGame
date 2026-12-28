@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from .engine import Engine, public, report
+from . import handoff, journal
 from .runner import demo, run_workers
 from .spec import Error
 
@@ -36,6 +37,27 @@ def parser():
     add("guard-main", "为本地仓库安装 main 引用和推送保护")
     add("main-plan", "只读预览 main 和 develop 的版本及差异")
     add("workflows", "查看完整流程定义")
+    p = add("team", "查看七个岗位与权限上限")
+    p.add_argument("role", nargs="?")
+    p = add("memory", "查看一个游戏内指定角色已验收的长期记忆")
+    p.add_argument("game")
+    p.add_argument("role")
+    p.add_argument("--limit", type=int)
+    p = add("forget", "从角色记忆中移除指定记录，保留交接历史")
+    p.add_argument("game")
+    p.add_argument("role")
+    p.add_argument("entry")
+    p = add("messages", "查看本轮消息，按任务筛选收发记录", True)
+    p.add_argument("--task", default="@manager")
+    p = add("send", "向同轮的任务或 @manager 发送消息", True)
+    p.add_argument("--from", dest="sender", default="@manager")
+    p.add_argument("--to", required=True)
+    p.add_argument("--lease", help="以任务身份发信必须提供当前凭据")
+    p.add_argument("--kind", choices=journal.KINDS, default="info")
+    p.add_argument("--reply-to")
+    p.add_argument("--text", required=True)
+    p = add("handoffs", "查看所有交接尝试及实际交付结果", True)
+    p.add_argument("--task")
     add("integrate", "重新检查候选分支并尝试合入本地 develop", True)
     for cmd in ("create", "demo"):
         p = add(cmd, "创建游戏研发流程" if cmd == "create" else "一键运行离线示例")
@@ -61,6 +83,9 @@ def parser():
     p.add_argument("--status", default="done", choices=["done", "failed", "blocked", "decision", "rework"])
     p.add_argument("--summary", required=True)
     p.add_argument("--target", help="需要返工的上游任务 ID")
+    p.add_argument("--verdict", choices=sorted(set(handoff.VERDICTS.values())))
+    for key, label in handoff.FIELDS.items():
+        p.add_argument("--" + key.replace("_", "-"), action="append", help=f"{label}，可重复")
     for name, title in ACTIONS.items():
         p = add(name, title, True, name not in ("pause", "resume", "cancel"))
         if name not in ("pause", "resume"):
@@ -96,6 +121,7 @@ def main():
     cmd = args.command
     engine = Engine()
     if cmd == "verify":
+        print(f"✓ {len(engine.team)} 个角色及其权限范围")
         for name, flow in engine.flows.items():
             print(f"✓ {name:12} {len(flow['stages'])} 阶段  {flow['name']}")
     elif cmd in ("guard-main", "main-plan"):
@@ -107,6 +133,23 @@ def main():
             print(main_guard.plan(engine.root))
     elif cmd == "workflows":
         output(list(engine.flows.values()))
+    elif cmd == "team":
+        if args.role and args.role not in engine.team:
+            raise Error("角色不存在")
+        output(engine.team[args.role] if args.role else engine.team)
+    elif cmd == "memory":
+        output(engine.memory(args.game, args.role, limit=args.limit))
+    elif cmd == "forget":
+        engine.forget(args.game, args.role, args.entry)
+        print("已从该角色后续任务的记忆中移除，交接历史保留。")
+    elif cmd == "messages":
+        output(journal.messages(engine.get(args.run), args.task))
+    elif cmd == "send":
+        output(engine.send(args.run, args.to, args.kind, args.text, sender=args.sender,
+                           lease=args.lease, reply_to=args.reply_to))
+    elif cmd == "handoffs":
+        output([r for r in engine.get(args.run).get("handoffs", [])
+                if not args.task or r["task"] == args.task])
     elif cmd == "serve":
         from .server import serve
         serve(engine, args.port)
@@ -143,6 +186,9 @@ def main():
         output(engine.packet(args.run, args.task))
     elif cmd == "finish":
         result = dict(status=args.status, summary=args.summary)
+        for key in (*handoff.FIELDS, "verdict"):
+            if getattr(args, key):
+                result[key] = getattr(args, key)
         if args.target:
             result["target"] = args.target
         run = engine.finish(args.run, args.task, args.lease, result)

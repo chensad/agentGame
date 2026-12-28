@@ -12,3 +12,4 @@ node_modules/
 /tasks/*/state.json
 /tasks/*/artifacts/
 /reports/*.md
+/.agent/memory/

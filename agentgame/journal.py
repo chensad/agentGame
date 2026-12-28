@@ -159,15 +159,21 @@ def remember(root, run):
         pending.setdefault(role, []).append(entry)
 
     count = 0
+    failed = []
     for role, entries in pending.items():
-        data = _load(root, game, role)
-        existing = {e["id"] for e in data["entries"]}.union(data["forgotten"])
-        fresh = [e for e in entries if e["id"] not in existing]
-        if fresh:
-            data["entries"].extend(fresh)
-            validate(data, "memory")
-            storage.save_json(_path(root, game, role), data)
-            count += len(fresh)
+        try:
+            data = _load(root, game, role)
+            existing = {e["id"] for e in data["entries"]}.union(data["forgotten"])
+            fresh = [e for e in entries if e["id"] not in existing]
+            if fresh:
+                data["entries"].extend(fresh)
+                validate(data, "memory")
+                storage.save_json(_path(root, game, role), data)
+                count += len(fresh)
+        except (OSError, ValueError):
+            failed.append(role)
+    if failed:
+        raise Error("以下角色的记忆未归档 " + "、".join(failed))
     return count
 
 
