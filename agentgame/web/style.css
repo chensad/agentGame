@@ -91,6 +91,30 @@ progress { background: #ffffff22; border: none; height: 5px; border-radius: 4px;
 progress::-webkit-progress-bar { background: transparent; }
 progress::-webkit-progress-value { background: var(--mint); }
 progress::-moz-progress-bar { background: var(--mint); }
+.git-panel { margin-top: 22px; padding: 17px 23px; }
+.git-head, .git-refs, .git-stages, .git-reason {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+}
+.git-head, .git-reason { justify-content: space-between; }
+.git-head p { display: flex; align-items: center; gap: 7px; color: var(--sub); font-size: 13px; }
+.git-head p .glyph { color: #ffcf89; }
+.git-refs, .git-stages:not(:empty) { margin-top: 12px; }
+.git-ref, .git-stage {
+  max-width: 100%; min-height: 35px; height: auto; padding: 5px 10px;
+  font-size: 13px; font-weight: 450; border-radius: 7px; color: var(--sub);
+}
+.git-ref { background: #101320; border-color: transparent; }
+.git-ref code { min-width: 0; overflow-wrap: anywhere; white-space: normal; text-align: left; color: var(--mint); }
+.git-ref .glyph, .git-stage .glyph:last-child { width: 14px; color: var(--muted); }
+.git-stage { gap: 9px; background: transparent; border-color: var(--line); white-space: normal; text-align: left; }
+.git-stage .status { padding-block: 1px; }
+.git-results, .git-reason { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.git-results h3 { font-size: 14px; }
+.git-results ul { display: grid; gap: 10px 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 10px; }
+.git-results li { display: flex; align-items: baseline; gap: 9px; min-width: 0; font-size: 13px; }
+.git-results li div { min-width: 0; }
+.git-results p { white-space: pre-wrap; color: var(--muted); max-height: 135px; overflow: auto; }
+.git-reason p { white-space: pre-wrap; flex: 1 1 250px; min-width: 0; color: #ffa3a7; }
 .columns { display: grid; grid-template-columns: 1.2fr 1fr; align-items: start; gap: 22px; margin-top: 22px; }
 .panel { min-width: 0; }
 .panel-head, .dialog-title { justify-content: space-between; }
@@ -227,7 +251,11 @@ footer { justify-content: flex-end; margin-top: 20px; gap: 10px; }
   .buttons { margin-top: 14px; gap: 8px; }
   .hero .buttons :is(button, a) { height: 39px; padding: 0 13px; }
   .eyebrow { font-size: 12px; }
-  .columns { margin-top: 16px; }
+  .columns, .git-panel { margin-top: 16px; }
+  .git-panel { padding: 16px; }
+  .git-stage { flex: 1 0 200px; justify-content: start; }
+  .git-stage .status { margin-left: auto; }
+  .git-ref, .git-stage { min-height: 40px; }
   .task .number { display: none; }
   .task .role-icon { width: 33px; height: 33px; }
   .task-title { font-size: 14px; }
