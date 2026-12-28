@@ -117,8 +117,16 @@ def workflows(root=ROOT):
 
 def config(root=ROOT):
     cfg = read_yaml(root / ".agent/config.yaml")
-    if not isinstance(cfg, dict) or cfg.get("version") != 1 or cfg.get("workspace") not in ("copy", "git"):
-        raise Error("配置版本必须为 1，workspace 必须为 copy 或 git")
+    if not isinstance(cfg, dict) or cfg.get("version") != 1 or cfg.get("workspace") not in ("auto", "copy", "git"):
+        raise Error("配置版本必须为 1，workspace 必须为 auto、copy 或 git")
+    if not isinstance(cfg.get("game_checks", {}), dict):
+        raise Error("game_checks 应以游戏项目名分组")
+    for game, commands in cfg.get("game_checks", {}).items():
+        identifier(game, "游戏名", 40)
+        if not isinstance(commands, list) or not all(
+                isinstance(cmd, list) and cmd and all(isinstance(s, str) and s for s in cmd)
+                for cmd in commands):
+            raise Error("每条游戏测试命令都须为非空参数列表")
     for key in ("max_parallel", "max_attempts", "timeout_seconds"):
         if type(cfg.get(key)) is not int or cfg[key] < 1:
             raise Error(f"{key} 必须是正整数")

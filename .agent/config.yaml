@@ -3,4 +3,6 @@ version: 1
 max_parallel: 3
 max_attempts: 3
 timeout_seconds: 900
-workspace: copy  # copy 或 git
+workspace: auto  # Git 项目用独立分支，独立模板用 copy
+# 可为特定游戏添加本机信任的测试命令。每条命令都是参数列表。
+game_checks: {}

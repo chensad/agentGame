@@ -34,6 +34,7 @@ def parser():
 
     add("verify", "检查工作流、角色与任务范围")
     add("workflows", "查看完整流程定义")
+    add("integrate", "重新检查候选分支并尝试合入本地 develop", True)
     for cmd in ("create", "demo"):
         p = add(cmd, "创建游戏研发流程" if cmd == "create" else "一键运行离线示例")
         if cmd == "create":
@@ -72,8 +73,18 @@ def show(run, detail=True):
     done = sum(t["status"] == "done" for t in run["tasks"])
     print(f"{run['id']}  {run['workflow']}  {run['status']}  {done}/{len(run['tasks'])}  games/{run['game']}/")
     if detail:
+        if info := run.get("git"):
+            print(f"  {info['branch']} @ {info['head'][:12]} → develop  {info['status']}")
+            for check in info.get("checks", []):
+                print(f"  {'✓' if check['ok'] else '×'} {check['name']}  {check['summary']}")
+            if info.get("reason"):
+                print("  阻塞原因", info["reason"])
+            if info.get("develop_commit"):
+                print(f"  develop @ {info['develop_commit']}  合入 main 前须另行确认")
         for task in run["tasks"]:
             print(f"  {task['status']:9} {task['id']:15} {task['role']:10} {task['title']}")
+            if task.get("branch"):
+                print(f"    {task['branch']}  {task.get('commit', '')[:12]}")
             if task["summary"] and task["status"] != "done":
                 print("   ", task["summary"])
 
@@ -92,6 +103,10 @@ def main():
         serve(engine, args.port)
     elif cmd == "create":
         show(engine.create(args.workflow, args.game, args.brief, args.workspace))
+    elif cmd == "integrate":
+        result = engine.integrate(args.run)
+        show(result)
+        return 0 if result["status"] == "done" else 2
     elif cmd == "demo":
         run = demo(engine, args.game, args.workspace)
         result = run_workers(engine, run["id"])
@@ -123,6 +138,8 @@ def main():
             result["target"] = args.target
         run = engine.finish(args.run, args.task, args.lease, result)
         show(run)
+        if run.get("git", {}).get("status") == "blocked":
+            return 2
         if args.status == "done" and next(t for t in run["tasks"] if t["id"] == args.task)["status"] != "done":
             return 2
     elif cmd in ACTIONS:

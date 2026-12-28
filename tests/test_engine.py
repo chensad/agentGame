@@ -191,9 +191,10 @@ class Suite(unittest.TestCase):
     def test_git_worktree(self):
         def git(*args):
             return subprocess.check_output(["git", *args], cwd=self.root, text=True)
-        git("init", "-q")
-        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-            "commit", "-q", "--allow-empty", "-m", "test baseline")
+        git("init", "-q", "-b", "develop")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.invalid")
+        git("commit", "-q", "--allow-empty", "-m", "test baseline")
         rid = demo(self.engine, mode="git")["id"]
         self.assertEqual(run_workers(self.engine, rid)["status"], "done")
         self.assertEqual(len(git("worktree", "list").splitlines()), 1)

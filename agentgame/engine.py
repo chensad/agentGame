@@ -6,6 +6,7 @@ import subprocess
 from datetime import datetime, timezone
 
 from . import storage as disk
+from . import git_tasks, integration
 from .spec import ROOT, Error, ancestors, config, content, identifier, validate, workflows
 
 
@@ -35,10 +36,15 @@ def refresh(run):
             else:
                 task["status"] = "ready"
     states = {t["status"] for t in run["tasks"]}
-    if states == {"done"}:
-        run["paused"] = False
     if run.get("cancelled"):
         run["status"] = "cancelled"
+        return
+    if states == {"done"}:
+        stage = run.get("git", {}).get("status", "integrated")
+        if stage == "integrated":
+            run.update(paused=False, status="done")
+        else:
+            run["status"] = "paused" if run["paused"] else "running" if stage == "checking" else "blocked"
         return
     run["status"] = "paused" if run["paused"] else next(
         s for s in ("running", "approval", "failed", "blocked", "ready", "waiting", "done")
@@ -49,6 +55,8 @@ def rework(run, target, reason):
     """Invalidate only descendants. A concurrent reviewer may still hold a lease."""
     if target["status"] != "done":
         raise Error("只能退回已完成的任务")
+    if "git" in run:
+        run["git"].update(status="building", checks=[], reason="")
     for other in run["tasks"]:
         if target["id"] not in ancestors(run["tasks"], other["id"]):
             continue
@@ -80,10 +88,19 @@ def public(run):
 def report(run):
     lines = [f"# {run['game']} · {run['workflow']}", "", run["brief"], "",
              f"运行 `{run['id']}`　状态 `{run['status']}`　更新 {run['updated_at']}", ""]
+    if info := run.get("git"):
+        lines += [f"候选分支 `{info['branch']}`　当前版本 `{info['head']}`",
+                  f"集成状态 {info['status']}　{info.get('reason', '')}", ""]
+        for check in info.get("checks", []):
+            lines += [f"- {check['name']} · {check['summary']}"]
+        if info.get("develop_commit"):
+            lines += ["", f"已合入 develop `{info['develop_commit']}`。合入 main 仍需用户单独确认。", ""]
     for t in run["tasks"]:
         lines += [f"## {t['title']} · {t['status']}", "",
                   f"角色 {t['role']}　执行者 {t['agent'] or '待分配'}　尝试 {t['attempts']} 次", "",
                   t["summary"] or "尚无结论", ""]
+        if t.get("branch"):
+            lines += [f"分支 `{t['branch']}`　提交 `{t.get('commit', '待提交')}`", ""]
         lines += [f"- `games/{run['game']}/{name}`" for name in t["changes"]]
         lines += [""]
     lines += ["## 运行记录", ""]
@@ -124,6 +141,8 @@ class Engine:
             raise Error("找不到该工作流")
         identifier(game, "项目名", 40)
         mode = workspace or self.cfg["workspace"]
+        if mode == "auto":
+            mode = "git" if (self.root / ".git").exists() else "copy"
         if mode not in ("copy", "git"):
             raise Error("工作区模式须为 copy 或 git")
         run = dict(version=1, id=f"{game}-{secrets.token_hex(4)}", workflow=flow,
@@ -138,11 +157,13 @@ class Engine:
             if dest.exists() and flow in ("new-game", "demo") and any(dest.iterdir()):
                 raise Error("新建游戏需要空目录，请换一个项目名")
             if mode == "git":
-                result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
-                                        cwd=self.root, capture_output=True)
-                if result.returncode:
-                    raise Error("Git 模式需要有初始提交的仓库，可改用 copy 模式")
-            dest.mkdir(parents=True, exist_ok=True)
+                if git_tasks.git(self.root, "branch", "--show-current") != "develop":
+                    raise Error("请先在项目主目录切换到 develop，游戏任务不会直接写入 main")
+                git_tasks.start(self.root, run)
+                run["git"].update(status="building", checks=[])
+                event(run, f"已从 develop 创建候选分支 {run['git']['branch']}", kind="git")
+            else:
+                dest.mkdir(parents=True, exist_ok=True)
             event(run, f"创建「{self.flows[flow]['name']}」", kind="create")
             return self._save(run)
 
@@ -179,8 +200,9 @@ class Engine:
                     continue
                 live = disk.under(game, name)
                 snapshot = disk.artifact(self.root, run, name)
-                if (not live.is_file() or not snapshot.is_file()
-                        or live.read_text(encoding="utf8") != snapshot.read_text(encoding="utf8")):
+                text = (git_tasks.read_markdown(self.root, run, name) if "git" in run else
+                        live.read_text(encoding="utf8") if live.is_file() else None)
+                if not snapshot.is_file() or text != snapshot.read_text(encoding="utf8"):
                     raise Error(f"审批资料与当前版本不一致，请退回 {parent_id} 重新核对 {name}")
 
     def claim(self, run_id, actor=None, task_id=None):
@@ -206,12 +228,16 @@ class Engine:
                 if any(e["kind"] == "claim" and e.get("actor") == actor and e["task"] != task["id"]
                        for e in run["events"]):
                     raise Error("请分配独立的测试或审查 Agent")
+            for field in ("branch", "base_commit", "commit"):
+                task.pop(field, None)
             task.update(agent=actor, status="running", attempts=task["attempts"] + 1,
                         lease="job-" + secrets.token_hex(12))
             disk.prepare(self.root, run, task)
             packet = self._packet(run, task)
             event(run, f"{actor} 领取「{task['title']}」", task, "claim")
             run["events"][-1]["actor"] = actor
+            if task.get("branch"):
+                event(run, f"工作分支 {task['branch']}，基线 {task['base_commit']}", task, "git")
             self._save(run)
             return packet
 
@@ -239,11 +265,13 @@ class Engine:
                     if task.get("approved"):
                         self._check_evidence(run, task)
                     task["changes"] = disk.integrate(self.root, run, task)
-                except (OSError, ValueError) as exc:
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     failure(run, task, f"合入检查未通过：{exc}")
                 else:
                     task.update(status="done", summary=msg)
                     event(run, msg, task, "done")
+                    if task.get("commit"):
+                        event(run, f"自动提交 {task['commit']}，已汇入候选分支", task, "git")
             elif status == "failed":
                 failure(run, task, msg)
             else:
@@ -262,13 +290,58 @@ class Engine:
             except (OSError, Error, subprocess.SubprocessError) as exc:
                 event(run, f"工作区需手动清理：{exc}", task, "warning")
                 self._save(run)
-            return public(run)
+        if "git" in run and not run["paused"] and all(t["status"] == "done" for t in run["tasks"]):
+            return self.integrate(run_id)
+        return public(run)
+
+    def integrate(self, run_id):
+        """Run checks without holding the scheduler lock, then revalidate before merging."""
+        with disk.locked(self.root):
+            run = self.get(run_id)
+            info = run.get("git")
+            if (not info or run["paused"] or run.get("cancelled")
+                    or info["status"] in ("integrated", "checking")
+                    or not all(t["status"] == "done" for t in run["tasks"])):
+                raise Error("仅已完成所有阶段的未集成 Git 任务可执行此操作")
+            ticket = secrets.token_hex(12)
+            info.update(status="checking", checks=[], reason="", check_id=ticket)
+            event(run, "开始验证候选版本和独立审查报告", kind="git")
+            self._save(run)
+        error = None
+        try:
+            previous, commit = integration.check(self.root, run, self.cfg)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            error = str(exc)
+        with disk.locked(self.root):
+            latest = self.get(run_id)
+            live = latest["git"]
+            if live.get("check_id") != ticket or live["status"] != "checking":
+                return public(latest)
+            live.pop("check_id")
+            live["checks"] = info["checks"]
+            if not error:
+                try:
+                    integration.advance(self.root, latest, previous, commit)
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    error = str(exc)
+            if error:
+                live.update(status="blocked", reason=error)
+                event(latest, f"未合入 develop，{error}", kind="blocked")
+            else:
+                live.update(status="integrated", develop_commit=commit)
+                event(latest, f"已合入 develop {commit}。合入 main 需用户单独确认", kind="git")
+            return self._save(latest)
 
     def action(self, run_id, action, task_id=None, note=""):
+        if action == "integrate":
+            return self.integrate(run_id)
         with disk.locked(self.root):
             run = self.get(run_id)
             if run["status"] in ("done", "cancelled"):
                 raise Error("本轮已完成，请创建新流程")
+            if run.get("git", {}).get("status") == "checking" and action in ("pause", "cancel", "redo"):
+                run["git"].pop("check_id", None)
+                run["git"].update(status="blocked", reason="已停止本次集成，请重新执行检查")
             if action == "cancel":
                 if any(t["status"] == "running" for t in run["tasks"]):
                     raise Error("请先暂停派发并等待执行结束，或接管已中断的任务")

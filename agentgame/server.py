@@ -15,7 +15,7 @@ from .spec import Error, safe_path
 from .storage import artifact
 
 WEB = Path(__file__).with_name("web")
-ACTIONS = {"pause", "resume", "approve", "reject", "retry", "unblock", "redo"}
+ACTIONS = {"pause", "resume", "approve", "reject", "retry", "unblock", "redo", "integrate"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
        "font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 
