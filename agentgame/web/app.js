@@ -13,6 +13,7 @@ const states = {
 };
 const actions = {approve: '批准', reject: '驳回', unblock: '解除阻塞', retry: '重试', redo: '要求返工'};
 const paths = {
+  team: 'M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4a3 3 0 0 1 0 6 M18 13a5 5 0 0 1 4 5v2',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
   history: 'M3 4v6h6 M3.5 9a9 9 0 1 1 .8 7 M12 7v5l3 2',
@@ -59,6 +60,11 @@ function button(label, action, symbol, variant = '') {
 function roleInfo(name) {
   return Object.hasOwn(roles, name) ? roles[name] : [name, 'box'];
 }
+
+const teamPath = (role, game) => '#team/' + encodeURIComponent(role) + (game ? '/' + encodeURIComponent(game) : '');
+const bullets = items => `<ul>${items.map(item => `<li>${escapeHTML(item)}</li>`).join('')}</ul>`;
+const fieldList = (label, values) => values?.length
+  ? `<div class="block"><h4>${label}</h4>${bullets(values)}</div>` : '';
 
 // Tasks with identical prerequisites can be handed out together.
 const groupKey = task => [...task.needs].sort().join('/');
@@ -193,9 +199,21 @@ function handoff(task) {
       <div class="command"><code>./agent claim ${escapeHTML(run.id)} --agent ${escapeHTML(task.id)}-${escapeHTML(run.id.slice(-8))} --task ${escapeHTML(task.id)}</code>
       <button class="icon" aria-label="复制领取命令" data-action="copy">${icon('copy')}</button></div>`;
   }
+  const report = task.handoff;
   return `${task.agent || task.attempts ? `<p class="meta">${escapeHTML(task.agent || '未分配')} · 已执行 ${Number(task.attempts)} 次</p>` : ''}
     ${task.summary ? `<p class="summary">${escapeHTML(task.summary)}</p>` : ''}
-    ${controls ? `<div class="buttons">${controls}</div>` : ''}`;
+    ${controls ? `<div class="buttons">${controls}</div>` : ''}
+    ${report ? `<section class="block handoff">
+      <h3>${icon('list')}最近交接 ${report.verdict ? `<span class="count">${escapeHTML(report.verdict)}</span>` : ''}</h3>
+      ${report.summary !== task.summary ? `<p class="summary">${escapeHTML(report.summary)}</p>` : ''}
+      ${fieldList('变更文件', task.changes)}
+      ${fieldList('验证与证据', report.verification)}
+      ${fieldList('遗留问题', report.issues)}
+      ${fieldList('影响与风险', report.risks)}
+      ${fieldList('下一步', report.next_steps)}
+      ${fieldList('改进建议', report.suggestions)}
+      ${fieldList('可复用经验', report.lessons)}
+    </section>` : ''}`;
 }
 function details() {
   const task = currentTask();
@@ -212,7 +230,9 @@ function details() {
     .flatMap(t => t.deliverables.filter(path => path.endsWith('.md')));
   return `<div class="details">
     <div class="identity"><span class="role-icon ${escapeHTML(task.role)}">${icon(symbol)}</span>
-      <div><h3>${escapeHTML(task.title)}</h3><span class="meta">${escapeHTML(name)} · ${escapeHTML(task.id)}</span></div>
+      <div><h3>${escapeHTML(task.title)}</h3><span class="meta">
+        ${state.team?.[task.role] ? `<a class="role-link" href="${teamPath(task.role, run?.game)}">${escapeHTML(name)}</a>` : escapeHTML(name)}
+        · ${escapeHTML(task.id)}</span></div>
       ${pill(task.status)}
     </div>
     ${task.status === 'approval' ? badges('审批参考文件', upstream, true) : ''}
@@ -220,7 +240,7 @@ function details() {
     ${task.branch ? `<div class="git-refs">
       ${gitRef('任务分支', task.branch, false)}${gitRef('基线', task.base_commit)}${gitRef('提交', task.commit)}
     </div>` : ''}
-    <div class="block"><h4>验收标准</h4><ul>${task.criteria.map(c => `<li>${escapeHTML(c)}</li>`).join('')}</ul></div>
+    ${fieldList('验收标准', task.criteria)}
     ${badges('交付文件', task.deliverables, task.status === 'done')}
     ${badges('允许写入', task.writes.filter(path => !task.deliverables.includes(path)))}
     <div class="block"><h4>前置阶段</h4>${task.needs.length ? task.needs.map(id =>
@@ -235,13 +255,42 @@ function events() {
     <time>${escapeHTML(stamp(event.at))} · ${escapeHTML(event.task ? taskTitle(event.task) : event.kind)}</time>
     <p>${escapeHTML(event.message)}</p></li>`).join('')}</ol>`;
 }
+
+function messages() {
+  const items = run.messages || [];
+  const labels = {info:'同步信息', question:'提问', reply:'回复', suggestion:'改进建议', escalation:'上报', decision:'协调意见'};
+  const byId = new Map(items.map(item => [item.id, item]));
+  const who = id => id === '@manager' ? '主 Agent' : taskTitle(id);
+  return `<div class="messages">
+    <div class="message-head">
+      <span class="muted">本轮共 ${items.length} 条消息${closedRun() ? ' · 只读' : ''}</span>
+      ${closedRun() ? '' : button('发送消息', 'compose', 'chat', 'primary')}
+    </div>
+    ${items.length ? `<ol class="thread">${[...items].reverse().map(item => {
+      const original = byId.get(item.reply_to);
+      return `<li>
+        <div class="message-route"><span class="count">${escapeHTML(labels[item.kind] ?? item.kind)}</span>
+          ${escapeHTML(who(item.sender))} → ${escapeHTML(who(item.to))}
+        </div>
+        ${original ? `<blockquote>${escapeHTML(original.text)}</blockquote>` : ''}
+        <p>${escapeHTML(item.text)}</p>
+        <div class="message-meta">
+          <time>${escapeHTML(stamp(item.at))} · ${escapeHTML(item.actor)}</time>
+          ${!closedRun() && item.to === '@manager' ? `<button type="button" data-action="reply" data-id="${escapeHTML(item.id)}">回复</button>` : ''}
+        </div>
+      </li>`;
+    }).join('')}</ol>` : '<p class="empty">本轮还没有消息</p>'}
+  </div>`;
+}
+
 function inspect() {
   return `<section class="panel" id="inspector">
     <div class="panel-head tabs">
       <button data-action="detail" aria-pressed="${pane === 'detail'}">${icon('list')}任务详情</button>
+      ${run ? `<button data-action="messages" aria-pressed="${pane === 'messages'}">${icon('chat')}团队消息${run.messages?.length ? `<span class="count">${run.messages.length}</span>` : ''}</button>` : ''}
       <button data-action="events" aria-pressed="${pane === 'events'}">${icon('clock')}运行事件</button>
     </div>
-    ${pane === 'detail' ? details() : events()}
+    ${pane === 'detail' ? details() : pane === 'messages' ? messages() : events()}
   </section>`;
 }
 
@@ -264,14 +313,94 @@ function historyView() {
     </a>`).join('') || '<p class="empty">暂无运行记录。<a href="#workbench">前往工作台</a></p>'}</div>`;
 }
 
+function teamView(roleId, requestedGame) {
+  const team = state.team || {};
+  const ids = ['manager', 'designer', 'architect', 'developer', 'artist', 'tester', 'reviewer']
+    .filter(id => Object.hasOwn(team, id));
+  if (!ids.length) {
+    view.innerHTML = '<p class="empty">目前没有团队资料，请核对角色配置。</p>';
+    return;
+  }
+  const role = ids.includes(roleId) ? roleId : ids[0];
+  const profile = team[role];
+  const games = [...new Set(state.runs.map(item => item.game))];
+  const game = games.includes(requestedGame) ? requestedGame : games[0];
+  const avatar = id => `<span class="role-icon ${id}">${icon(roleInfo(id)[1])}</span>`;
+  const roster = ids.map(id => `<a class="task" href="${teamPath(id, game)}" ${id === role ? 'aria-current="page"' : ''}>
+    ${avatar(id)}<span class="task-title">${escapeHTML(team[id].name)}<small>${id}</small></span>${icon('right')}
+  </a>`).join('');
+  view.innerHTML = `<h1 class="page-title">团队角色</h1>
+    <div class="team-grid">
+      <aside class="panel">
+        <div class="panel-head"><h2>${icon('team')}研发团队<span class="count">${ids.length}</span></h2></div>
+        <div class="rows">${roster}</div>
+      </aside>
+      <div class="role-profile">
+        <section class="panel details">
+          <div class="identity">
+            ${avatar(role)}<div><h2>${escapeHTML(profile.name)}</h2><small>${role}</small></div>
+            <span class="status ${profile.may_rework ? 'done' : ''}">${profile.may_rework ? '可退回上游' : '可建议返工'}</span>
+          </div>
+          <p>${escapeHTML(profile.mission)}</p>
+          <div class="role-fields">
+            ${fieldList('职责与权限', profile.capabilities)}
+            ${fieldList('需要上报', profile.escalate)}
+            ${fieldList('交接要求', profile.handoff)}
+            ${fieldList('记忆范围', profile.memory)}
+          </div>
+          <div class="block">
+            <h4>写入权限上限</h4>
+            <div class="files">${profile.writes.map(name => `<code>${escapeHTML(name)}</code>`).join('') || '只读'}</div>
+            <p class="muted">实际写入范围还受当次任务限制。专业问题可直接沟通，跨团队变更交主 Agent 协调。</p>
+          </div>
+        </section>
+        <section class="panel memory">
+          <div class="panel-head">
+            <h2>${icon('history')}长期记忆</h2>
+            ${game ? `<select id="memory-game" data-role="${role}" aria-label="选择游戏">
+              ${games.map(name => `<option ${game === name ? 'selected' : ''}>${escapeHTML(name)}</option>`).join('')}
+            </select>` : ''}
+          </div>
+          <div id="entries" aria-live="polite" class="details">${game ? '正在读取记忆…' : '项目完成后，可在这里查看此角色的独立记忆。'}</div>
+        </section>
+      </div>
+    </div>`;
+  if (game) loadMemory($('#entries'), role, game);
+}
+
+async function loadMemory(target, role, game) {
+  // Keep the specific target so a slow response can only update its own profile.
+  try {
+    const {entries} = await request(null, '/api/memory?' + new URLSearchParams({game, role}));
+    if (!entries.length) {
+      target.textContent = '该角色在此项目中还没有记忆。';
+      return;
+    }
+    target.innerHTML = [...entries].reverse().map(entry => {
+      const source = state.runs.some(item => item.id === entry.run && item.game === game)
+        ? `<a class="role-link" href="#workbench/${encodeURIComponent(entry.run)}">${escapeHTML(entry.run)}</a>`
+        : escapeHTML(entry.run);
+      return `<article>
+        <div class="meta">${source} · ${escapeHTML(entry.task)} · ${escapeHTML(stamp(entry.at))}</div>
+        <p class="summary">${escapeHTML(entry.summary)}</p>
+        ${entry.lessons?.length ? bullets(entry.lessons) : ''}
+        ${gitRef('提交', entry.commit)}
+      </article>`;
+    }).join('');
+  } catch (error) {
+    target.textContent = '无法读取记忆。' + error.message;
+  }
+}
+
 function draw() {
   if (!state) return;
-  const [page, id] = location.hash.slice(1).split('/');
-  const nav = ['library','history'].includes(page) ? page : 'workbench';
+  const [page, id, game] = location.hash.slice(1).split('/');
+  const nav = ['library','history','team'].includes(page) ? page : 'workbench';
   document.querySelectorAll('nav a').forEach(link => {
     if (link.hash === '#' + nav) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  if (nav === 'team') return teamView(id, game);
   if (nav !== 'workbench') {
     view.innerHTML = nav === 'library' ? library() : historyView();
     return;
@@ -292,10 +421,11 @@ function draw() {
       || tasks.find(t => ['running','ready'].includes(t.status)) || tasks[0]).id;
   }
   if (!tasks.some(task => task.status === filter)) filter = 'all';
-  const oldScroll = $('.events')?.scrollTop;
+  const oldScroll = $('.events, .thread')?.scrollTop;
   view.innerHTML = hero() + gitPanel() + `<div class="columns">${taskList()}${inspect()}</div>`;
   $('.hero').prepend(landscape);
-  if (oldScroll && $('.events')) $('.events').scrollTop = oldScroll;
+  const list = $('.events, .thread');
+  if (oldScroll && list) list.scrollTop = oldScroll;
 }
 
 function toast(message) {
@@ -305,11 +435,11 @@ function toast(message) {
   toastTimer = setTimeout(() => $('#toast').hidden = true, 3200);
 }
 
-async function request(data) {
+async function request(data, url = '/api/state') {
   const response = data
     ? await fetch('/api/action', {method: 'POST', body: JSON.stringify(data),
       headers: {'Content-Type':'application/json', 'X-AgentGame':'1'}})
-    : await fetch('/api/state', {cache: 'no-store'});
+    : await fetch(url, {cache: 'no-store'});
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || '无法执行操作，请重试。');
   return result;
@@ -401,6 +531,47 @@ decisionForm.addEventListener('submit', event => {
   send({run, task, action: op, note: decisionForm.elements.note.value.trim()}, decision);
 });
 
+// The dialog stays outside the polled view, pinned to the original run while drafting.
+const compose = $('#compose');
+const messageForm = $('#message-form');
+function writeMessage(replyId) {
+  if (closedRun()) return;
+  const original = run.messages?.find(item => item.id === replyId && item.to === '@manager');
+  if (replyId && !original) return;
+  const {to, kind} = messageForm.elements;
+  messageForm.reset();
+  messageForm.querySelector('.error').textContent = '';
+  compose.dataset.run = run.id;
+  compose.dataset.reply = replyId || '';
+  $('#compose-title').textContent = original ? '回复消息' : '发送消息';
+  $('#message-context').textContent = `主 Agent · ${run.id}`;
+  $('#original-message').hidden = !original;
+  $('#original-message').textContent = original?.text ?? '';
+  to.replaceChildren(...tasks.map(task => new Option(`${task.title} · ${task.id}`, task.id)));
+  to.value = original?.sender ?? selected;
+  kind.value = original ? 'reply' : 'info';
+  to.disabled = kind.disabled = Boolean(original);
+  compose.showModal();
+}
+messageForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const {run, reply} = compose.dataset;
+  const {to, kind, text} = messageForm.elements;
+  const current = state.runs.find(item => item.id === run);
+  const error = messageForm.querySelector('.error');
+  if (!current || ['done','cancelled'].includes(current.status)) {
+    error.textContent = '该轮已结束，消息仅可查看。';
+    return;
+  }
+  if (!text.value.trim()) {
+    error.textContent = '请填写消息正文。';
+    return;
+  }
+  const payload = {action: 'message', run, to: to.value, kind: kind.value, text: text.value.trim()};
+  if (reply) payload.reply_to = reply;
+  send(payload, compose);
+});
+
 async function copy(text, message = '指令已复制') {
   try {
     await navigator.clipboard.writeText(text);
@@ -425,6 +596,8 @@ document.addEventListener('click', event => {
   if (action === 'chat') copy(`请按项目 AGENTS.md 接管运行 ${run.id}，启动多个子 Agent 并行处理就绪阶段，完成验收与返工，遇到重大决策请暂停并等我审批。`);
   if (action === 'copy-ref') copy(target.dataset.value, '已复制完整标识');
   if (action === 'copy') copy($('.command code').textContent);
+  if (action === 'compose') writeMessage();
+  if (action === 'reply') writeMessage(target.dataset.id);
   if (action === 'select') {
     selected = tasks[Number(target.dataset.index)].id;
     if (target.matches('.dependency, .git-stage')) filter = 'all';
@@ -433,7 +606,7 @@ document.addEventListener('click', event => {
     if (matchMedia('(max-width: 820px)').matches) $('#inspector').scrollIntoView();
     else $('.task[aria-pressed="true"]')?.focus({preventScroll: true});
   }
-  if (['events','detail'].includes(action)) {
+  if (['events','detail','messages'].includes(action)) {
     pane = action;
     draw();
     $('.tabs [aria-pressed="true"]').focus({preventScroll: true});
@@ -441,6 +614,12 @@ document.addEventListener('click', event => {
 });
 
 view.addEventListener('change', event => {
+  if (event.target.id === 'memory-game') {
+    const {value, dataset} = event.target;
+    history.replaceState(null, '', teamPath(dataset.role, value));
+    teamView(dataset.role, value);
+    $('#memory-game').focus({preventScroll: true});
+  }
   if (event.target.id === 'filter') {
     filter = event.target.value;
     if (filter !== 'all') selected = tasks.find(t => t.status === filter).id;

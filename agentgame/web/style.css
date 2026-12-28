@@ -158,7 +158,7 @@ h2 .glyph { width: 19px; height: 19px; color: var(--mint); }
 .ready, .running { --status: #9dc4ff; background: #25355a; }
 .blocked, .failed { --status: #ffa3a7; background: #4f2739; }
 .approval, .paused { --status: #ffcf89; background: #44362b; }
-.tabs { justify-content: start; gap: 28px; height: 60px; }
+.tabs { justify-content: start; gap: clamp(14px, 2vw, 28px); height: 60px; }
 .tabs button, .dependency { border: 0; background: none; padding: 0; height: 100%; border-radius: 0; color: var(--muted); position: relative; }
 .tabs button { font-size: 15px; }
 .tabs button:hover, .dependency:hover { color: #fff; }
@@ -203,6 +203,33 @@ li { list-style: none; }
 .record { display: grid; grid-template-columns: 1.15fr 1fr 1fr auto auto; align-items: center; gap: 18px; padding: 17px 24px; }
 .record + .record { border-top: 1px solid var(--line); }
 .record:hover { background: #25283a; }
+.team-grid { display: grid; grid-template-columns: minmax(215px, .34fr) 1fr; gap: 22px; align-items: start; }
+.team-grid .task { display: flex; align-items: center; border: 1px solid transparent; }
+.team-grid .task[aria-current] { background: #1c3136; border-color: #35665f; color: var(--mint); }
+.role-profile { min-width: 0; }
+.role-profile h2, .handoff h3 { color: var(--text); }
+.role-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+.role-link, .handoff .glyph { color: var(--mint); }
+.role-link:hover { text-decoration: underline; }
+.role-profile .muted, .memory ul, .memory button { margin-top: 12px; }
+.memory { margin-top: 18px; }
+.memory .panel-head { flex-wrap: wrap; gap: 10px; padding-block: 12px; }
+#memory-game { min-width: 0; max-width: 100%; padding: 7px 10px; }
+.memory article + article { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 18px; }
+.memory #entries { max-height: 440px; overflow: auto; }
+.handoff h3, .message-head, .message-meta, .message-route { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.handoff .block { margin-top: 14px; padding: 0; border: 0; }
+.handoff li, .thread p, blockquote { white-space: pre-wrap; }
+.message-head, .message-meta { justify-content: space-between; }
+.message-head { padding: 16px 22px; }
+.message-head button, .message-meta button { padding: 0 11px; height: 34px; font-size: 13px; }
+.thread { padding: 0 22px; max-height: 520px; overflow: auto; }
+.thread li { padding: 16px 0; border-top: 1px solid var(--line); }
+.message-route { font-size: 13px; font-weight: 550; }
+.message-route .count { color: var(--mint); }
+.thread p { margin: 9px 0; color: var(--sub); }
+blockquote { margin: 10px 0; padding: 8px 12px; color: var(--muted); border-left: 2px solid #535c7d; background: #121523; font-size: 13px; max-height: 95px; overflow: auto; }
+#message-context { margin-bottom: 16px; }
 dialog { width: min(92%, 510px); border-radius: 16px; background: #191d2e; border: 1px solid #3b415b; padding: 26px; }
 dialog::backdrop { background: #050610ba; backdrop-filter: blur(5px); }
 .dialog-title { margin-bottom: 18px; }
@@ -217,6 +244,9 @@ footer { justify-content: flex-end; margin-top: 20px; gap: 10px; }
 #toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); max-width: 90%; width: max-content; z-index: 3; padding: 12px 20px; background: #262d41; border: 1px solid #535c7d; border-radius: 12px; box-shadow: 0 8px 32px #0006; }
 @media (max-width: 1000px) {
   .wrap { width: 94%; }
+  .topbar { gap: 24px; }
+  nav { gap: 16px; }
+  .team-grid { gap: 15px; }
   .tools { gap: 12px; }
   .hero-copy { padding-left: 26px; }
   .hero canvas { width: 1090px; right: -50px; }
@@ -225,16 +255,29 @@ footer { justify-content: flex-end; margin-top: 20px; gap: 10px; }
   .task { gap: 9px; padding-inline: 8px; }
   .details { padding: 18px; }
 }
+@media (max-width: 920px) {
+  #connection { font-size: 0; gap: 0; }
+}
 @media (max-width: 820px) {
   .topbar { gap: 16px; }
-  #connection { font-size: 0; gap: 0; }
+  nav a { gap: 5px; font-size: 13px; }
+  .team-grid { grid-template-columns: 1fr; }
+  .team-grid .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 4px; }
+  .team-grid .task { min-height: 48px; padding: 7px 8px; margin: 0; }
+  .team-grid .task-title { font-size: 14px; }
+  .team-grid .task small, .team-grid .task > .glyph { display: none; }
   .columns { grid-template-columns: 1fr; }
   .hero canvas { width: 920px; right: -26px; }
   .record { grid-template-columns: 1fr 1fr auto; gap: 10px; padding: 16px; }
   .record > svg { display: none; }
   .record time { grid-row: 2; }
 }
-@media (max-width: 700px) {
+@media (min-width: 821px) and (max-width: 945px), (max-width: 430px) {
+  .tabs { justify-content: space-between; gap: 6px; }
+  .tabs button { font-size: 14px; gap: 5px; }
+  .tabs button .glyph { display: none; }
+}
+@media (max-width: 740px) {
   .wrap { width: calc(100% - 32px); }
   .topbar { height: auto; flex-wrap: wrap; gap: 0; padding-top: 14px; }
   .brand { font-size: 20px; gap: 7px; }
@@ -261,6 +304,8 @@ footer { justify-content: flex-end; margin-top: 20px; gap: 10px; }
   .task-title { font-size: 14px; }
   .status { padding: 3px 8px; gap: 5px; }
   .panel-head { padding: 0 16px; }
+  .role-fields { grid-template-columns: 1fr; }
+  .message-head, .thread { padding-inline: 16px; }
   .rows { padding: 6px; }
   .details { padding: 18px 16px; }
   .identity { gap: 10px; }
@@ -270,6 +315,13 @@ footer { justify-content: flex-end; margin-top: 20px; gap: 10px; }
   .record time { grid-column: 1; grid-row: 3; }
   .record > span:not(.status) { grid-column: 1 / -1; }
   dialog { padding: 20px; }
+}
+@media (max-width: 410px) {
+  nav .glyph { display: none; }
+  .team-grid .rows { grid-template-columns: 1fr 1fr; }
+  .team-grid .task { gap: 6px; }
+  .team-grid .task .role-icon { width: 27px; height: 27px; border-radius: 8px; }
+  .team-grid .task-title { font-size: 13px; }
 }
 @media (max-width: 380px) {
   .hero .buttons :is(button, a) { padding: 0 10px; }

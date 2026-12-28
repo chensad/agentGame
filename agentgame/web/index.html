@@ -23,6 +23,7 @@
       </a>
       <nav aria-label="主导航">
         <a href="#workbench" data-icon="grid">工作台</a>
+        <a href="#team" data-icon="team">团队角色</a>
         <a href="#library" data-icon="layers">流程库</a>
         <a href="#history" data-icon="history">运行记录</a>
       </nav>
@@ -66,6 +67,31 @@
       <label>处理意见<textarea name="note" maxlength="2000" rows="4" autofocus></textarea></label>
       <p class="error" role="alert"></p>
       <footer><button type="button" data-action="close">取消</button><button class="primary">确认</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="compose" aria-labelledby="compose-title">
+    <form id="message-form">
+      <div class="dialog-title">
+        <h2 id="compose-title">发送消息</h2>
+        <button type="button" class="icon" data-action="close" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <p id="message-context" class="muted"></p>
+      <blockquote id="original-message" hidden></blockquote>
+      <label>收件任务<select name="to" required></select></label>
+      <label>消息类型
+        <select name="kind">
+          <option value="info">同步信息</option>
+          <option value="question">提问</option>
+          <option value="decision">协调意见</option>
+          <option value="reply" hidden>回复</option>
+        </select>
+      </label>
+      <label>消息正文<textarea name="text" required rows="4" maxlength="2000" autofocus
+        placeholder="交代背景、要确认的事项或改进方向…"></textarea></label>
+      <p class="muted">发送消息不会重新启动已完成的任务。审批和权限变更需单独处理。</p>
+      <p class="error" role="alert"></p>
+      <footer><button type="button" data-action="close">取消</button><button class="primary" data-icon="chat">发送</button></footer>
     </form>
   </dialog>
 
